@@ -15,6 +15,24 @@ pub struct Error {
     /// Paths or names the person needs to decide what to do.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub details: Vec<String>,
+    /// With `NeedsConfirmation`: what the person has to agree to.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub needs: Vec<Need>,
+}
+
+/// Something to agree to before an action goes on. The first three have the
+/// same names as the fields of `library::Confirm`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Need {
+    /// Other agents or places are affected too.
+    Shared,
+    /// The person's own edits are replaced or moved away.
+    Edited,
+    /// The new version of a skill has new risks.
+    Danger,
+    /// Everybody can read the backup's repository.
+    Public,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -38,12 +56,17 @@ pub enum Code {
 
 impl Error {
     pub fn new(code: Code, message: impl Into<String>) -> Self {
-        Self { code, message: message.into(), details: Vec::new() }
+        Self { code, message: message.into(), details: Vec::new(), needs: Vec::new() }
     }
 
     pub fn with_details(mut self, details: impl IntoIterator<Item = String>) -> Self {
         self.details = details.into_iter().collect();
         self
+    }
+
+    /// The action stops here until the person agrees to all of `needs`.
+    pub fn needs_confirmation(message: impl Into<String>, needs: &[Need]) -> Self {
+        Self { needs: needs.to_vec(), ..Self::new(Code::NeedsConfirmation, message) }
     }
 
     pub fn not_found(message: impl Into<String>) -> Self {

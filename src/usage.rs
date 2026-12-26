@@ -21,14 +21,17 @@ use serde_json::Value;
 use time::format_description::well_known::Rfc3339;
 use time::{Duration, OffsetDateTime, UtcOffset};
 
-use crate::agents;
 use crate::app::App;
 use crate::error::{Error, Result};
-use crate::scan::{self, Report, Skill};
+use crate::scan::{self, Skill};
 use log_files::Collected;
 
 /// Claude Code deletes logs after this many days, unless its settings differ.
 const CLAUDE_KEEPS_DAYS: i64 = 30;
+
+/// When all logs were last read, in the `settings` table.
+const REFRESHED_AT: &str = "usage_refreshed";
+const FRESH_SECONDS: i64 = 5 * 60;
 
 /// How far an agent's counts can be trusted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -120,7 +123,19 @@ pub fn refresh(app: &App) -> Result<Refreshed> {
             found: collected.found,
         });
     }
+    app.set_setting(REFRESHED_AT, Some(&time_text(now)))?;
     Ok(refreshed)
+}
+
+/// Reads the logs again, unless that happened a few minutes ago.
+pub fn refresh_if_stale(app: &App) -> Result<()> {
+    let last = app.setting(REFRESHED_AT)?.and_then(|text| seconds(&text));
+    let now = OffsetDateTime::now_utc().unix_timestamp();
+    // A time in the future means that the clock was changed.
+    if last.is_none_or(|last| last > now || now - last > FRESH_SECONDS) {
+        refresh(app)?;
+    }
+    Ok(())
 }
 
 /// The saved counts, by the name the logs use for the skill.
@@ -212,10 +227,7 @@ fn known_names(app: &App, collected: &Collected) -> Result<HashSet<String>> {
     if !collected.uses.iter().any(|used| used.kind == Kind::Typed) {
         return Ok(HashSet::new());
     }
-    let agents = agents::active(app)?;
-    let mut report: Report = scan::scan(&app.home, &agents);
-    report.add(scan::scan_projects(&store::projects(app)?, &agents));
-
+    let report = scan::scan_app(app)?;
     let mut known: HashSet<String> = report.skills.iter().flat_map(log_names).collect();
     known.extend(store::counted_names(app)?);
     // The agent itself started these as skills.

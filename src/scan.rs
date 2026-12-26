@@ -9,9 +9,12 @@ use serde::Serialize;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
-use crate::agents::Agent;
+use crate::agents::{self, Agent};
+use crate::app::App;
+use crate::error::Result;
 use crate::files;
 use crate::metadata::{self, Problem};
+use crate::projects;
 
 /// How many folders deep to look for skills sorted into categories.
 const MAX_DEPTH: usize = 6;
@@ -30,7 +33,7 @@ pub struct Report {
 }
 
 /// One skill folder on disk. It appears once, however many agents link to it.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct Skill {
     /// Stays the same for as long as the folder stays where it is.
     pub id: String,
@@ -56,6 +59,9 @@ pub struct Location {
     pub origin: Origin,
     /// Set when the place belongs to a project.
     pub project_id: Option<String>,
+    /// A copy we made that the person edited since. The scan alone cannot know;
+    /// the catalog fills it in.
+    pub edited: bool,
     /// The plugin's name. Logs call its skills `plugin:skill`.
     #[serde(skip)]
     pub plugin: Option<String>,
@@ -97,6 +103,7 @@ impl Root {
             agents: self.agents.clone(),
             origin: self.origin,
             project_id: self.project_id.clone(),
+            edited: false,
             plugin: self.plugin.clone(),
         }
     }
@@ -124,6 +131,15 @@ pub fn disk_id(path: &Path) -> String {
     let hash = Sha256::digest(real_path.to_string_lossy().as_bytes());
     let digits: String = hash.iter().take(8).map(|byte| format!("{byte:02x}")).collect();
     format!("disk:{digits}")
+}
+
+/// Scans everything this computer has: agents, plugins and projects.
+pub fn scan_app(app: &App) -> Result<Report> {
+    let mut agents = agents::active(app)?;
+    let mut report = scan(&app.home, &agents);
+    agents.retain(|agent| report.installed_agents.contains(&agent.id));
+    report.add(scan_projects(&projects::folders(app)?, &agents));
+    Ok(report)
 }
 
 /// Scans the folders of all `agents` under `home`, and Claude Code's plugins.
@@ -300,7 +316,7 @@ impl Scanner {
 
         for path in entries {
             let name = file_name(&path);
-            if SKIPPED_FOLDERS.contains(&name.as_str()) {
+            if SKIPPED_FOLDERS.contains(&name.as_str()) || name.starts_with(files::STAGING) {
                 continue;
             }
 
@@ -368,6 +384,13 @@ fn add_missing(list: &mut Vec<String>, new: &[String]) {
     }
 }
 
+/// Reads one skill folder that no scan covers, such as one in the library.
+pub fn read_folder(path: &Path) -> Skill {
+    // Without the file, reading it fails, and that becomes the skill's problem.
+    let skill_file = find_skill_file(path).unwrap_or_else(|| path.join("SKILL.md"));
+    read_skill(path, &skill_file)
+}
+
 fn read_skill(path: &Path, skill_file: &Path) -> Skill {
     let metadata = match fs::read(skill_file) {
         // `from_utf8_lossy` replaces damaged characters instead of failing.
@@ -393,7 +416,7 @@ fn read_skill(path: &Path, skill_file: &Path) -> Skill {
 }
 
 /// Finds `SKILL.md`, or the older spelling `skill.md`.
-fn find_skill_file(folder: &Path) -> Option<PathBuf> {
+pub fn find_skill_file(folder: &Path) -> Option<PathBuf> {
     ["SKILL.md", "skill.md"].into_iter().map(|name| folder.join(name)).find(|path| path.is_file())
 }
 

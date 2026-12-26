@@ -10,7 +10,7 @@ use super::unfinished::{self, Work};
 use super::{note, rows};
 use crate::app::App;
 use crate::error::{Error, Result};
-use crate::{agents, files, parked, scan};
+use crate::{files, parked, scan};
 
 /// A link that leads to a library skill.
 #[derive(Clone, Serialize, Deserialize)]
@@ -96,7 +96,7 @@ fn library_links(app: &App) -> Result<Vec<LibraryLink>> {
         }
     }
     let library = real_folder(&library);
-    for skill in scan::scan(&app.home, &agents::active(app)?).skills {
+    for skill in scan::scan_app(app)?.skills {
         let Ok(inside) = skill.path.strip_prefix(&library) else { continue };
         let slug = inside.to_string_lossy().into_owned();
         for location in skill.locations {

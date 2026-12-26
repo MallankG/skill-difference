@@ -8,8 +8,9 @@ use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::app::App;
 use crate::error::{Error, Result};
-use crate::files;
 use crate::organize::{clean_name, new_order};
+use crate::usage::{self, Quality};
+use crate::{files, mcp};
 
 /// `include_str!` copies the file into the program while it compiles, so the
 /// finished program does not need `agents.json` next to it.
@@ -88,9 +89,9 @@ pub struct AgentRow {
     pub icon: Option<String>,
     /// The built-in folder, to show next to a changed one.
     pub default_skills_dir: Option<String>,
-    /// `exact`, `estimate` or `none`. The API layer fills this in.
-    pub usage: String,
-    /// The API layer fills this in.
+    /// How well we can count what this agent uses.
+    pub usage: Quality,
+    /// We can show and change its MCP servers.
     pub mcp: bool,
 }
 
@@ -98,6 +99,8 @@ pub struct AgentRow {
 pub fn rows(app: &App) -> Result<Vec<AgentRow>> {
     let rows = all(app)?.into_iter().map(|known| AgentRow {
         installed: known.agent.is_installed(&app.home),
+        usage: usage::quality(&known.agent.id),
+        mcp: mcp::is_supported(&known.agent.id),
         id: known.agent.id,
         name: known.agent.name,
         skills_dir: known.agent.skills_dir,
@@ -107,8 +110,6 @@ pub fn rows(app: &App) -> Result<Vec<AgentRow>> {
         custom: known.default_skills_dir.is_none(),
         icon: known.settings.icon,
         default_skills_dir: known.default_skills_dir,
-        usage: "none".to_string(),
-        mcp: false,
     });
     Ok(rows.collect())
 }
@@ -134,7 +135,7 @@ pub struct AgentChange {
 
 /// Serde calls this only when the field is there, so `null` becomes
 /// `Some(None)`. Without it, `null` and a missing field look the same.
-fn present<'de, D: Deserializer<'de>>(
+pub(crate) fn present<'de, D: Deserializer<'de>>(
     deserializer: D,
 ) -> std::result::Result<Option<Option<String>>, D::Error> {
     Option::deserialize(deserializer).map(Some)

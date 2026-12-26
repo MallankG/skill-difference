@@ -10,8 +10,8 @@ use skill_difference::projects::{self, Kind, Project, ProjectSkill, Status};
 use skill_difference::{files, parked};
 use tempfile::TempDir;
 
-const YES: Confirm = Confirm { shared: true, edited: true };
-const NO: Confirm = Confirm { shared: false, edited: false };
+const YES: Confirm = Confirm { shared: true, edited: true, danger: true };
+const NO: Confirm = Confirm { shared: false, edited: false, danger: false };
 
 struct Setup {
     _home: TempDir,
@@ -275,7 +275,7 @@ fn pull_asks_before_it_changes_the_library_or_other_places() {
     assert_eq!((error.code, error.details), (Code::NeedsConfirmation, vec!["/other/pdf".into()]));
 
     write_skill(&s.in_library("pdf"), "two");
-    let only_shared = Confirm { shared: true, edited: false };
+    let only_shared = Confirm { shared: true, edited: false, danger: false };
     let error = projects::pull(&s.app, &s.id, &path, only_shared).unwrap_err();
     assert_eq!((error.code, error.details), (Code::NeedsConfirmation, vec!["pdf".into()]));
     assert!(read(&s.in_library("pdf")).ends_with("two"));

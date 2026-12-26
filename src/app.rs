@@ -6,7 +6,9 @@ use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
 
 use rusqlite::{Connection, OptionalExtension, params};
+use serde::Serialize;
 
+use crate::catalog::FactCache;
 use crate::error::{Code, Error, Result};
 
 /// The folder inside home that holds our own data.
@@ -19,6 +21,8 @@ pub struct App {
     pub home: PathBuf,
     pub data: PathBuf,
     db: Mutex<Connection>,
+    /// What the catalog worked out about folders that did not change since.
+    pub(crate) facts: FactCache,
 }
 
 /// Held while files change. Dropping it lets other copies of the program in.
@@ -39,7 +43,7 @@ impl App {
         db.pragma_update(None, "foreign_keys", true)?;
         create_tables(&db)?;
 
-        Ok(Self { home, data, db: Mutex::new(db) })
+        Ok(Self { home, data, db: Mutex::new(db), facts: FactCache::default() })
     }
 
     /// The database. Drop the guard before calling another function that also
@@ -103,6 +107,25 @@ impl App {
         )?;
         Ok(())
     }
+
+    /// The newest lines of the activity log, newest first.
+    pub fn activity(&self, limit: u32) -> Result<Vec<Activity>> {
+        let db = self.db();
+        let mut query =
+            db.prepare("SELECT at, action, detail FROM activity ORDER BY id DESC LIMIT ?1")?;
+        let lines = query.query_map([limit], |row| {
+            Ok(Activity { at: row.get(0)?, action: row.get(1)?, detail: row.get(2)? })
+        })?;
+        Ok(lines.collect::<rusqlite::Result<_>>()?)
+    }
+}
+
+/// One line of the activity log.
+#[derive(Debug, Serialize)]
+pub struct Activity {
+    pub at: String,
+    pub action: String,
+    pub detail: String,
 }
 
 /// The current time as text, such as `2026-12-26T04:00:00Z`. Sorts correctly.

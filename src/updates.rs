@@ -15,7 +15,7 @@ use similar::TextDiff;
 use tempfile::TempDir;
 
 use crate::app::{App, now};
-use crate::error::{Code, Error, Result};
+use crate::error::{Code, Error, Need, Result};
 use crate::files;
 use crate::library::{self, Confirm, LibrarySkill, Source, SourceKind};
 use crate::safety::{self, Finding, Level};
@@ -95,6 +95,8 @@ pub struct Applied {
     pub slug: String,
     pub status: Outcome,
     pub detail: Option<String>,
+    /// With `NeedsConfirmation`: what the person has to agree to.
+    pub needs: Vec<Need>,
     /// Copies in agents that the person edited. They stay on the old version.
     pub kept_copies: Vec<PathBuf>,
 }
@@ -521,6 +523,7 @@ pub fn apply(app: &App, slugs: &[String], confirm: Confirm) -> Result<Vec<Applie
                 slug: slug.clone(),
                 status: Outcome::Error,
                 detail: Some(error.message),
+                needs: Vec::new(),
                 kept_copies: Vec::new(),
             })
         })
@@ -534,17 +537,24 @@ fn apply_one(app: &App, slug: &str, confirm: Confirm) -> Result<Applied> {
         slug: slug.to_string(),
         status,
         detail,
+        needs: Vec::new(),
         kept_copies,
     };
     if !new.changed {
         save(app, slug, &State::new(Status::Current))?;
         return Ok(answer(Outcome::Current, None, Vec::new()));
     }
-    if !confirm.edited {
-        let dangers = new_dangers(&safety::check(&skill.path), safety::check(&new.folder));
-        if let Some(reason) = question(&loses(&skill.path, &new)?, &dangers) {
-            return Ok(answer(Outcome::NeedsConfirmation, Some(reason), Vec::new()));
-        }
+    let loses = if confirm.edited { Vec::new() } else { loses(&skill.path, &new)? };
+    let dangers = if confirm.danger {
+        Vec::new()
+    } else {
+        new_dangers(&safety::check(&skill.path), safety::check(&new.folder))
+    };
+    if let Some((reason, needs)) = question(&loses, &dangers) {
+        return Ok(Applied {
+            needs,
+            ..answer(Outcome::NeedsConfirmation, Some(reason), Vec::new())
+        });
     }
     let replaced = library::replace(app, slug, &new.folder, new.source.clone(), "update")?;
     save(app, slug, &State::new(Status::Current))?;
@@ -552,17 +562,20 @@ fn apply_one(app: &App, slug: &str, confirm: Confirm) -> Result<Applied> {
 }
 
 /// What to ask before an update, or `None` when there is nothing to ask.
-fn question(loses: &[String], dangers: &[Finding]) -> Option<String> {
+fn question(loses: &[String], dangers: &[Finding]) -> Option<(String, Vec<Need>)> {
     let mut parts = Vec::new();
+    let mut needs = Vec::new();
     if !loses.is_empty() {
         parts.push(format!("This replaces files you changed: {}.", short_list(loses)));
+        needs.push(Need::Edited);
     }
     if !dangers.is_empty() {
         let titles: Vec<String> =
             dangers.iter().map(|found| format!("{} ({})", found.title, found.file)).collect();
         parts.push(format!("The new version has new risks: {}.", short_list(&titles)));
+        needs.push(Need::Danger);
     }
-    (!parts.is_empty()).then(|| parts.join(" "))
+    (!parts.is_empty()).then(|| (parts.join(" "), needs))
 }
 
 fn short_list(names: &[String]) -> String {
@@ -825,10 +838,12 @@ mod tests {
             excerpt: excerpt.into(),
         };
         assert_eq!(question(&[], &[]), None);
-        assert!(question(&["x".into()], &[]).unwrap().contains('x'));
+        let (text, needs) = question(&["x".into()], &[]).unwrap();
+        assert!(text.contains('x') && needs == [Need::Edited]);
         // The same danger on another line was already accepted.
         assert!(new_dangers(&[danger(1, "x")], vec![danger(9, "x")]).is_empty());
         let new = new_dangers(&[danger(1, "x")], vec![danger(1, "x"), danger(2, "y")]);
-        assert!(question(&[], &new).unwrap().contains("Bad (a.sh)"));
+        let (text, needs) = question(&[], &new).unwrap();
+        assert!(text.contains("Bad (a.sh)") && needs == [Need::Danger]);
     }
 }

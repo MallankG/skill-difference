@@ -14,8 +14,8 @@ use skill_difference::library::{self, Confirm, Mode, Source, SourceKind, Target,
 use skill_difference::parked::{self, Kind};
 use tempfile::TempDir;
 
-const NO: Confirm = Confirm { shared: false, edited: false };
-const YES: Confirm = Confirm { shared: true, edited: true };
+const NO: Confirm = Confirm { shared: false, edited: false, danger: false };
+const YES: Confirm = Confirm { shared: true, edited: true, danger: true };
 
 struct World {
     app: App,
@@ -330,7 +330,7 @@ fn a_shared_folder_gets_one_link_and_two_rows() {
     assert_eq!(error.details, ["Warp"]);
     assert_eq!(world.state(), before);
 
-    let shared = Confirm { shared: true, edited: false };
+    let shared = Confirm { shared: true, edited: false, danger: false };
     let parked =
         library::undeploy(&world.app, std::slice::from_ref(&slug), &cline, shared).unwrap();
     assert_eq!(parked.len(), 1);
@@ -376,7 +376,7 @@ fn undeploy_asks_about_edited_copies_and_undo_brings_the_edits_back() {
     );
     assert_eq!(world.state(), before);
 
-    let edited = Confirm { shared: false, edited: true };
+    let edited = Confirm { shared: false, edited: true, danger: false };
     let parked = library::undeploy(&world.app, &[slug], &claude, edited).unwrap();
     assert!(!occupied(&world.path(".claude/skills/pdf")));
     library::undo(&world.app, &parked[0].id).unwrap();
@@ -754,7 +754,10 @@ fn delete_asks_first_and_undoes_itself_when_saving_fails() {
     let error = fails(library::delete(&world.app, &ids, NO), Code::NeedsConfirmation);
     // Two agents and one edited copy.
     assert_eq!(error.details.len(), 3);
-    for half in [Confirm { shared: true, edited: false }, Confirm { shared: false, edited: true }] {
+    for half in [
+        Confirm { shared: true, edited: false, danger: false },
+        Confirm { shared: false, edited: true, danger: false },
+    ] {
         fails(library::delete(&world.app, &ids, half), Code::NeedsConfirmation);
     }
     world.break_table("DELETE", "library");

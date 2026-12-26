@@ -727,7 +727,7 @@ fn connection(app: &App) -> Result<Connection> {
 
 /// This computer's name in the history. We do not read the real computer name,
 /// because people often put their own name in it.
-fn device(app: &App) -> Result<String> {
+pub fn device(app: &App) -> Result<String> {
     let name = app.setting("device")?.unwrap_or_default();
     // Git does not allow these characters in a name.
     let name: String = name.chars().filter(|c| !c.is_control() && !"<>".contains(*c)).collect();

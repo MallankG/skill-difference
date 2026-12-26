@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use crate::app::App;
-use crate::error::{Code, Error, Result};
+use crate::error::{Code, Error, Need, Result};
 
 /// Accepts `https://host/path`, `ssh://host/path` and `git@host:path`.
 ///
@@ -83,10 +83,10 @@ pub fn refuse_public(app: &App, url: &str) -> Result<()> {
     let Some((address, is_github)) = web_address(url) else { return Ok(()) };
     match is_public(app, &address) {
         Some(false) => Ok(()),
-        Some(true) => Err(Error::new(
-            Code::NeedsConfirmation,
+        Some(true) => Err(Error::needs_confirmation(
             "Anyone can read this repository. Your skills, tags and notes would be public. \
              Make the repository private, or allow a public backup on purpose.",
+            &[Need::Public],
         )),
         None if is_github => Err(Error::new(
             Code::Network,

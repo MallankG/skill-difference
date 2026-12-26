@@ -11,6 +11,7 @@ mod move_library;
 mod places;
 mod remove;
 mod rows;
+mod take_out;
 mod unfinished;
 
 use std::fs;
@@ -22,13 +23,15 @@ use sha2::{Digest, Sha256};
 use crate::app::{App, now};
 use crate::error::{Error, Result};
 use crate::parked::{self, Kind, Parked};
-use crate::{agents, files, scan};
+use crate::{files, scan};
 
 pub use adopt::adopt;
-pub use change::{edit_file, replace, restore_version, versions};
-pub use deploy::{deploy, undeploy};
+pub use change::{edit_file, path_inside, replace, restore_version, versions};
+pub use deploy::{deploy, plan_deploy, undeploy};
 pub use move_library::move_library;
-pub use remove::{delete, skill_ids, switch_off, switch_on, undo};
+pub(crate) use places::{Reader, readers, readers_of};
+pub use remove::{Plan, delete, plan_delete, skill_ids, switch_off, switch_on, undo};
+pub use take_out::{plan_take_out, take_out};
 
 use places::{State, real_folder, real_place};
 
@@ -93,6 +96,8 @@ pub struct Confirm {
     pub shared: bool,
     /// Files the person edited will be moved to the trash or replaced.
     pub edited: bool,
+    /// The new version of a skill has risks that the old one did not have.
+    pub danger: bool,
 }
 
 /// What `replace` did to the copies and links agents use.
@@ -247,7 +252,7 @@ pub fn locate(app: &App, id: &str) -> Result<Located> {
         Some(slug) => Some(real_folder(&rows::skill(app, slug)?.path)),
         None => None,
     };
-    let report = scan::scan(&app.home, &agents::active(app)?);
+    let report = scan::scan_app(app)?;
     let found = report.skills.into_iter().find(|skill| match &wanted {
         Some(path) => skill.path == *path,
         None => disk_id(&skill.path) == id,
@@ -280,8 +285,8 @@ pub fn locate(app: &App, id: &str) -> Result<Located> {
     Ok(located)
 }
 
-/// Copies are separate folders to the scanner, and projects may not be scanned,
-/// so the recorded places are added too.
+/// Copies are separate folders to the scanner, so the recorded places are added
+/// too.
 fn add_recorded_places(app: &App, slug: &str, located: &mut Located) -> Result<()> {
     let readers = places::readers(app)?;
     for row in rows::deployments_of(app, slug)? {

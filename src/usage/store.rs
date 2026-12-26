@@ -1,7 +1,6 @@
 //! Saves counts, and how far each log was read.
 
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
 
 use rusqlite::{TransactionBehavior, params};
 
@@ -79,14 +78,4 @@ pub fn counted_names(app: &App) -> Result<HashSet<String>> {
     let mut query = db.prepare("SELECT DISTINCT skill FROM usage_daily")?;
     let names = query.query_map([], |row| row.get(0))?;
     Ok(names.collect::<rusqlite::Result<_>>()?)
-}
-
-/// The person's projects, as `scan_projects` wants them.
-pub fn projects(app: &App) -> Result<Vec<(String, PathBuf, bool)>> {
-    let db = app.db();
-    let mut query = db.prepare("SELECT id, path, kind = 'linked' FROM projects")?;
-    let projects = query.query_map([], |row| {
-        Ok((row.get(0)?, PathBuf::from(row.get::<_, String>(1)?), row.get(2)?))
-    })?;
-    Ok(projects.collect::<rusqlite::Result<_>>()?)
 }

@@ -82,6 +82,18 @@ pub fn deploy(app: &App, slugs: &[String], targets: &[Target], mode: Option<Mode
     Ok(())
 }
 
+/// Where `deploy` would put something new. Changes nothing, and fails for the
+/// same reasons.
+pub fn plan_deploy(
+    app: &App,
+    slugs: &[String],
+    targets: &[Target],
+    mode: Option<Mode>,
+) -> Result<Vec<PathBuf>> {
+    let steps = plan(app, slugs, targets, places::chosen_mode(app, mode)?)?;
+    Ok(steps.into_iter().filter(|step| !step.exists).map(|step| step.path).collect())
+}
+
 /// Decides everything before anything changes.
 fn plan(app: &App, slugs: &[String], targets: &[Target], mode: Mode) -> Result<Vec<Step>> {
     let agents = agents::active(app)?;

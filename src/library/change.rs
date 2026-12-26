@@ -118,7 +118,7 @@ fn edit_library_skill(
 
 /// Turns a path from the page into a real one. Refuses everything that could
 /// lead out of the skill.
-fn path_inside(skill: &Path, relative_path: &str) -> Result<PathBuf> {
+pub fn path_inside(skill: &Path, relative_path: &str) -> Result<PathBuf> {
     let refused = || Error::invalid(format!("{relative_path} is not a file inside this skill."));
     let relative = Path::new(relative_path);
     let is_plain = relative.components().all(|part| match part {

@@ -247,7 +247,6 @@ fn a_new_source_is_checked_and_cleaned() {
 }
 
 #[test]
-
 fn updates_are_applied_one_by_one() {
     let (_home, app) = setup();
     let repo = two_skills();
@@ -269,8 +268,11 @@ fn updates_are_applied_one_by_one() {
     use Outcome::*;
     assert_eq!(outcomes(Confirm::default()), [Error, NeedsConfirmation, NeedsConfirmation]);
     assert_eq!(fs::read_to_string(skills[0].path.join("SKILL.md")).unwrap(), "my own");
+    // Agreeing to lose edits is not agreeing to new risks.
     let yes = Confirm { edited: true, ..Confirm::default() };
-    assert_eq!(outcomes(yes), [Error, Updated, Updated]);
+    assert_eq!(outcomes(yes), [Error, Updated, NeedsConfirmation]);
+    let yes = Confirm { danger: true, ..Confirm::default() };
+    assert_eq!(outcomes(yes), [Error, Current, Updated]);
     assert_eq!(fs::read_to_string(skills[0].path.join("SKILL.md")).unwrap(), "new pdf\n");
     assert_eq!(outcomes(Confirm::default()), [Error, Current, Current]);
 

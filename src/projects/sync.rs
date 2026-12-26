@@ -7,7 +7,7 @@ use serde_json::Value;
 
 use super::{Project, ProjectSkill, Status, find_saved, folder_name, skills, text};
 use crate::app::App;
-use crate::error::{Code, Error, Result};
+use crate::error::{Error, Need, Result};
 use crate::library::{self, Confirm, Source, SourceKind};
 use crate::parked;
 use crate::{agents, files};
@@ -51,6 +51,7 @@ pub fn push(app: &App, id: &str, path: &Path, confirm: Confirm) -> Result<()> {
     if loses_changes && !confirm.edited {
         return Err(needs_confirmation(
             "The project's copy has its own changes. They will move to the trash.",
+            Need::Edited,
             [skill.path.display().to_string()],
         ));
     }
@@ -89,6 +90,7 @@ fn check_pull(app: &App, skill: &ProjectSkill, slug: &str, confirm: Confirm) -> 
     if loses_changes && !confirm.edited {
         return Err(needs_confirmation(
             "The library's copy has its own changes. They will be replaced and kept as an old version.",
+            Need::Edited,
             [slug.to_string()],
         ));
     }
@@ -96,14 +98,19 @@ fn check_pull(app: &App, skill: &ProjectSkill, slug: &str, confirm: Confirm) -> 
     if !others.is_empty() && !confirm.shared {
         return Err(needs_confirmation(
             "This skill is also used in other places. They will get this version too.",
+            Need::Shared,
             others,
         ));
     }
     Ok(())
 }
 
-fn needs_confirmation(message: &str, details: impl IntoIterator<Item = String>) -> Error {
-    Error::new(Code::NeedsConfirmation, message).with_details(details)
+fn needs_confirmation(
+    message: &str,
+    need: Need,
+    details: impl IntoIterator<Item = String>,
+) -> Error {
+    Error::needs_confirmation(message, &[need]).with_details(details)
 }
 
 fn other_places(app: &App, slug: &str, path: &Path) -> Result<Vec<String>> {

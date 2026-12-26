@@ -108,9 +108,20 @@ pub fn preview(app: &App, text: &str) -> Result<Preview> {
 
 /// Installs the chosen skills. If one fails, the others are removed again.
 pub fn confirm(app: &App, preview_id: &str, choices: &[Choice]) -> Result<Vec<LibrarySkill>> {
-    confirm_with(app, preview_id, choices, |from, name, source| {
-        library::install(app, from, Some(name), source)
-    })
+    confirm_and(app, preview_id, choices, |_| Ok(()))
+}
+
+/// Like `confirm`, and then does `next`, such as adding the skills to agents.
+/// When `next` fails, nothing stays installed and the preview is kept, so the
+/// person can choose something else and try again.
+pub fn confirm_and(
+    app: &App,
+    preview_id: &str,
+    choices: &[Choice],
+    next: impl FnOnce(&[LibrarySkill]) -> Result<()>,
+) -> Result<Vec<LibrarySkill>> {
+    let install = |from: &Path, name: &str, source| library::install(app, from, Some(name), source);
+    confirm_with(app, preview_id, choices, install, next)
 }
 
 /// Forgets a preview. Forgetting it twice is fine.
@@ -398,6 +409,7 @@ fn confirm_with(
     preview_id: &str,
     choices: &[Choice],
     mut install: impl FnMut(&Path, &str, Source) -> Result<LibrarySkill>,
+    next: impl FnOnce(&[LibrarySkill]) -> Result<()>,
 ) -> Result<Vec<LibrarySkill>> {
     let folder = preview_folder(app, preview_id)?;
     let Ok(bytes) = fs::read(folder.join("preview.json")) else {
@@ -416,6 +428,11 @@ fn confirm_with(
                 return Err(error);
             }
         }
+    }
+
+    if let Err(mut error) = next(&done) {
+        error.details.extend(undo(app, &done));
+        return Err(error);
     }
 
     let source = &stored.preview.source;
@@ -688,6 +705,7 @@ mod tests {
                     install(&app, from, name, source)
                 }
             },
+            |_| Ok(()),
         )
         .unwrap_err();
         assert_eq!((error.message.as_str(), error.details.len()), ("no", 0));
@@ -696,10 +714,7 @@ mod tests {
         assert!(parked::list(&app, Kind::Trash).unwrap().is_empty());
 
         // The preview is still there for another try.
-        let again =
-            confirm_with(&app, &preview.preview_id, &choose(&["a"]), |from, name, source| {
-                install(&app, from, name, source)
-            });
+        let again = confirm(&app, &preview.preview_id, &choose(&["a"]));
         assert_eq!(again.unwrap()[0].source.subpath.as_deref(), Some("a"));
         assert!(!preview_folder(&app, &preview.preview_id).unwrap().exists());
     }
@@ -717,11 +732,21 @@ mod tests {
             (vec![rename("a", "x"), rename("b", "X")], Code::Conflict),
             (vec![rename("b", "...")], Code::Invalid),
         ] {
-            let result = confirm_with(&app, &preview.preview_id, &choices, |_, _, _| {
-                panic!("nothing may be installed")
-            });
+            let never = |_: &Path, _: &str, _| panic!("nothing may be installed");
+            let result = confirm_with(&app, &preview.preview_id, &choices, never, |_| Ok(()));
             assert_eq!(result.unwrap_err().code, code);
         }
+    }
+
+    #[test]
+    fn when_the_next_step_fails_nothing_stays_installed() {
+        let (_home, app, preview) = setup(&["a", "b"]);
+        let choices = choose(&["a", "b"]);
+        let no = |_: &[LibrarySkill]| Err(Error::conflict("taken"));
+        let error = confirm_and(&app, &preview.preview_id, &choices, no).unwrap_err();
+        assert_eq!((error.code, error.details.len()), (Code::Conflict, 0));
+        assert!(library::list(&app).unwrap().is_empty());
+        assert_eq!(confirm(&app, &preview.preview_id, &choices).unwrap().len(), 2);
     }
 
     #[test]

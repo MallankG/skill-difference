@@ -165,6 +165,9 @@ fn skills_in(folder: &Path, look_deeper: bool) -> Vec<PathBuf> {
     let mut skills = Vec::new();
     // Most projects have only a few of the folders, so a missing one is normal.
     for path in files::entries(folder).unwrap_or_default() {
+        if folder_name(&path).starts_with(files::STAGING) {
+            continue;
+        }
         if skill_file(&path).is_some() {
             skills.push(path);
         } else if look_deeper && path.is_dir() && !files::is_link(&path) {

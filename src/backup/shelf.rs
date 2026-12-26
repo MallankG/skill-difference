@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use crate::app::App;
 use crate::error::{Code, Error, Result};
-use crate::library::{self, Source};
+use crate::library::{self, Confirm, Source};
 
 pub trait Shelf {
     /// The name and folder of every library skill.
@@ -41,13 +41,19 @@ impl Shelf for Library<'_> {
     }
 }
 
-/// TODO(merge): replace the body with
-/// `library::delete(app, &[slug.to_string()], library::Confirm::default()).map(drop)`.
-/// Without a confirmation it refuses when other agents or edited copies are
-/// affected. The backup then reports the skill as skipped, which is right.
-fn move_to_trash(_app: &App, slug: &str) -> Result<()> {
-    Err(Error::new(
-        Code::Unsupported,
-        format!("\"{slug}\" was deleted on another computer. Delete it here too if you agree."),
-    ))
+/// The person already deleted the skill on another computer, so agents that
+/// share a folder are no surprise. Copies edited here are: then the backup
+/// reports the skill as skipped.
+fn move_to_trash(app: &App, slug: &str) -> Result<()> {
+    let confirm = Confirm { shared: true, ..Confirm::default() };
+    library::delete(app, &[library::library_id(slug)], confirm).map(drop).map_err(|error| {
+        match error.code {
+            Code::NeedsConfirmation => Error::conflict(
+                "It was deleted on another computer, but copies here were edited. \
+                 Delete it here too if you agree.",
+            )
+            .with_details(error.details),
+            _ => error,
+        }
+    })
 }

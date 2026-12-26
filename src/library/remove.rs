@@ -2,6 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
+use serde::Serialize;
 use serde_json::{Value, json};
 
 use super::places::{self, State, real_place};
@@ -9,7 +10,7 @@ use super::rows::{self, SavedSkill};
 use super::{Confirm, Located, change, is_off_error, locate, note, off_entry, unfinished};
 use crate::agents;
 use crate::app::App;
-use crate::error::{Code, Error, Result};
+use crate::error::{Code, Error, Need, Result};
 use crate::files;
 use crate::parked::{self, Kind, Parked};
 
@@ -35,19 +36,33 @@ impl Affected {
 pub fn ask(affected: Affected, confirm: Confirm) -> Result<()> {
     let mut sentences = Vec::new();
     let mut details = Vec::new();
+    let mut needs = Vec::new();
     if !affected.agents.is_empty() && !confirm.shared {
         let names = affected.agents.join(", ");
         sentences.push(format!("These agents use the same folder and are affected too: {names}."));
         details.extend(affected.agents);
+        needs.push(Need::Shared);
     }
     if !affected.edited.is_empty() && !confirm.edited {
         sentences.push("Some copies were edited. They will be moved away too.".to_string());
         details.extend(affected.edited);
+        needs.push(Need::Edited);
     }
     if sentences.is_empty() {
         return Ok(());
     }
-    Err(Error::new(Code::NeedsConfirmation, sentences.join(" ")).with_details(details))
+    Err(Error::needs_confirmation(sentences.join(" "), &needs).with_details(details))
+}
+
+/// What an action would do, for showing it before it happens.
+#[derive(Debug, Default, Serialize)]
+pub struct Plan {
+    /// Places that would be emptied.
+    pub paths: Vec<PathBuf>,
+    /// Other agents that would lose the skill.
+    pub shared: Vec<String>,
+    /// Places with files the person edited.
+    pub edited: Vec<String>,
 }
 
 /// Everything to take away for one skill.
@@ -60,6 +75,19 @@ struct Removal {
 /// Moves skills to the trash, with every link and copy. One entry undoes all.
 pub fn delete(app: &App, ids: &[String], confirm: Confirm) -> Result<Parked> {
     let _lock = unfinished::begin(app)?;
+    let (removals, affected) = find_removals(app, ids)?;
+    ask(affected, confirm)?;
+    park_all(app, Kind::Trash, "delete", removals)
+}
+
+/// What `delete` would do. Changes nothing.
+pub fn plan_delete(app: &App, ids: &[String]) -> Result<Plan> {
+    let (removals, affected) = find_removals(app, ids)?;
+    let paths = removals.into_iter().flat_map(|removal| removal.paths).collect();
+    Ok(Plan { paths, shared: affected.agents, edited: affected.edited })
+}
+
+fn find_removals(app: &App, ids: &[String]) -> Result<(Vec<Removal>, Affected)> {
     let mut affected = Affected::default();
     let mut removals: Vec<Removal> = Vec::new();
     for id in ids {
@@ -85,8 +113,7 @@ pub fn delete(app: &App, ids: &[String], confirm: Confirm) -> Result<Parked> {
     if removals.is_empty() {
         return Err(Error::invalid("Choose at least one skill."));
     }
-    ask(affected, confirm)?;
-    park_all(app, Kind::Trash, "delete", removals)
+    Ok((removals, affected))
 }
 
 /// Takes a skill away from every agent, but keeps it to switch on again. A

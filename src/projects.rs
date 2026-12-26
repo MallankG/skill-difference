@@ -151,6 +151,13 @@ pub fn order(app: &App, ids: &[String]) -> Result<()> {
     Ok(())
 }
 
+/// Every project as `scan::scan_projects` wants it: id, path, and whether the
+/// path is itself a skills folder.
+pub fn folders(app: &App) -> Result<Vec<(String, PathBuf, bool)>> {
+    let projects = saved(app)?.into_iter();
+    Ok(projects.map(|project| (project.id, project.path, project.kind == Kind::Linked)).collect())
+}
+
 /// The saved list, without looking for skills.
 fn saved(app: &App) -> Result<Vec<Project>> {
     let db = app.db();

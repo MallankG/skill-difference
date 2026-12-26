@@ -11,6 +11,9 @@ use crate::error::{Error, Result};
 /// Files that systems add by themselves. They are not part of a skill.
 const IGNORED: [&str; 3] = [".DS_Store", "Thumbs.db", ".git"];
 
+/// Our own unfinished folders start with this. They are never skills.
+pub const STAGING: &str = ".skill-difference-";
+
 /// True when something is at `path`, including a broken link.
 pub fn occupied(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok()
@@ -73,7 +76,7 @@ fn copy_at_once(from: &Path, to: &Path, everything: bool) -> Result<()> {
     refuse_occupied(to)?;
     let parent = create_parent(to)?;
     let temporary = tempfile::Builder::new()
-        .prefix(".skill-difference-")
+        .prefix(STAGING)
         .tempdir_in(parent)
         .map_err(|error| Error::io(parent, error))?;
     let staged = temporary.path().join("copy");
@@ -191,7 +194,7 @@ fn remove_moved(from: &Path, copy: &Path) -> Result<()> {
     }
     let parent = create_parent(from)?;
     let doomed = tempfile::Builder::new()
-        .prefix(".skill-difference-")
+        .prefix(STAGING)
         .tempdir_in(parent)
         .map_err(|error| Error::io(parent, error))?;
     // Dropping `doomed` at the end deletes it with everything inside.
