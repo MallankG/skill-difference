@@ -308,6 +308,6 @@ The code for all five stages is part of version 0.1.0.
 
 - **Agent folders.** The 59 entries come from Skills Manager's list. Nobody has compared them with each agent's own documentation.
 - **Real logs.** The log readers are tested with made-up logs in the shape we expect. Agents change their logs without notice.
-- **macOS and Windows.** The tests are set up to run on both for every change. Nobody has used the program by hand on either yet.
+- **macOS and Windows.** The tests run on both for every change. Nobody has used the program by hand on either yet.
 - **The background job.** Tests check the files it writes. The real schedulers of macOS, Windows and Linux are not part of the tests.
 - **MCP servers.** The shapes come from each agent's documentation. The tests do not start the agents themselves.
