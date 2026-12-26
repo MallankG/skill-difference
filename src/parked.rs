@@ -93,7 +93,32 @@ pub fn park(app: &App, kind: Kind, label: &str, paths: &[PathBuf], extra: Value)
 /// Puts everything back where it was. Changes nothing if a place is taken.
 pub fn restore(app: &App, id: &str) -> Result<Parked> {
     let parked = get(app, id)?;
+    check_free(app, &parked)?;
     let folder = folder(app, id);
+    // Items that never left, or are back since an earlier try, are not ours to
+    // take away again when something fails.
+    let was_there: Vec<bool> = parked
+        .items
+        .iter()
+        .enumerate()
+        .map(|(index, item)| match item.link_target {
+            Some(_) => already_back(item),
+            None => !folder.join(index.to_string()).exists(),
+        })
+        .collect();
+    let restored = put_back(&folder, &parked.items).and_then(|()| forget_row(app, id));
+    if let Err(error) = restored {
+        take_away_again(&folder, &parked.items, &was_there)?;
+        return Err(error);
+    }
+    // Only the manifest is left in there, so a failure does not matter.
+    let _ = fs::remove_dir_all(&folder);
+    Ok(parked)
+}
+
+/// Fails with `Conflict` when something else is in one of the old places.
+pub fn check_free(app: &App, parked: &Parked) -> Result<()> {
+    let folder = folder(app, &parked.id);
     let taken: Vec<String> = parked
         .items
         .iter()
@@ -108,9 +133,30 @@ pub fn restore(app: &App, id: &str) -> Result<Parked> {
     if !taken.is_empty() {
         return Err(Error::conflict("Something else is now in the old place.").with_details(taken));
     }
-    put_back(&folder, &parked.items)?;
-    forget(app, id)?;
-    Ok(parked)
+    Ok(())
+}
+
+/// Corrects stored paths after the library folder moved from `old` to `new`.
+pub fn library_moved(app: &App, old: &Path, new: &Path) -> Result<()> {
+    let moved = |path: &Path| path.strip_prefix(old).ok().map(|rest| new.join(rest));
+    for mut parked in list(app, Kind::Trash)?.into_iter().chain(list(app, Kind::Off)?) {
+        let mut changed = false;
+        for item in &mut parked.items {
+            if let Some(path) = moved(&item.original) {
+                item.original = path;
+                changed = true;
+            }
+            if let Some(path) = item.link_target.as_deref().and_then(moved) {
+                item.link_target = Some(path);
+                changed = true;
+            }
+        }
+        if changed {
+            let manifest = serde_json::to_vec_pretty(&parked)?;
+            files::write_file(&folder(app, &parked.id).join("manifest.json"), &manifest)?;
+        }
+    }
+    Ok(())
 }
 
 /// Deletes for good. Only for things in the trash.
@@ -161,13 +207,39 @@ fn put_back(folder: &Path, items: &[Item]) -> Result<()> {
     Ok(())
 }
 
+/// Undoes a `put_back` that stopped halfway.
+fn take_away_again(folder: &Path, items: &[Item], was_there: &[bool]) -> Result<()> {
+    for (index, item) in items.iter().enumerate() {
+        let stored = folder.join(index.to_string());
+        if was_there[index] {
+            continue;
+        }
+        match item.link_target {
+            Some(_) if already_back(item) => {
+                files::remove_link(&item.original)?;
+            }
+            // `check_free` made sure that what is there now came from us.
+            None if !stored.exists() && files::occupied(&item.original) => {
+                files::move_path(&item.original, &stored)?;
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
 fn already_back(item: &Item) -> bool {
     item.link_target.is_some() && files::link_target(&item.original).ok() == item.link_target
 }
 
 fn forget(app: &App, id: &str) -> Result<()> {
+    // The row goes first: a row without files would break the whole list.
+    forget_row(app, id)?;
     let folder = folder(app, id);
-    fs::remove_dir_all(&folder).map_err(|error| Error::io(&folder, error))?;
+    fs::remove_dir_all(&folder).map_err(|error| Error::io(&folder, error))
+}
+
+fn forget_row(app: &App, id: &str) -> Result<()> {
     app.db().execute("DELETE FROM parked WHERE id = ?1", [id])?;
     Ok(())
 }

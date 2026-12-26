@@ -1,6 +1,6 @@
 //! Where things live, and the database shared by every feature.
 
-use std::fs::{self, File};
+use std::fs::{self, File, TryLockError};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
@@ -55,6 +55,17 @@ impl App {
         let file = File::create(&path).map_err(|error| Error::io(&path, error))?;
         file.lock().map_err(|error| Error::io(&path, error))?;
         Ok(WriteLock { _file: file })
+    }
+
+    /// Like `write_lock`, but gives `None` at once when someone else holds it.
+    pub fn try_write_lock(&self) -> Result<Option<WriteLock>> {
+        let path = self.data.join("write.lock");
+        let file = File::create(&path).map_err(|error| Error::io(&path, error))?;
+        match file.try_lock() {
+            Ok(()) => Ok(Some(WriteLock { _file: file })),
+            Err(TryLockError::WouldBlock) => Ok(None),
+            Err(TryLockError::Error(error)) => Err(Error::io(&path, error)),
+        }
     }
 
     /// The folder that holds skills this tool manages.

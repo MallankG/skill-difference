@@ -64,6 +64,12 @@ pub fn remove_link(link: &Path) -> Result<()> {
 /// Links inside are copied as links when they stay inside the folder, and are
 /// refused when they lead outside it.
 pub fn copy_folder(from: &Path, to: &Path) -> Result<()> {
+    copy_at_once(from, to, false)
+}
+
+/// `everything` also copies system files and `.git`, for when the original is
+/// about to be deleted.
+fn copy_at_once(from: &Path, to: &Path, everything: bool) -> Result<()> {
     refuse_occupied(to)?;
     let parent = create_parent(to)?;
     let temporary = tempfile::Builder::new()
@@ -71,26 +77,20 @@ pub fn copy_folder(from: &Path, to: &Path) -> Result<()> {
         .tempdir_in(parent)
         .map_err(|error| Error::io(parent, error))?;
     let staged = temporary.path().join("copy");
-    copy_into(from, from, &staged)?;
+    copy_into(from, from, &staged, everything)?;
     refuse_occupied(to)?;
     fs::rename(&staged, to).map_err(|error| Error::io(to, error))
 }
 
-fn copy_into(root: &Path, from: &Path, to: &Path) -> Result<()> {
+fn copy_into(root: &Path, from: &Path, to: &Path, everything: bool) -> Result<()> {
     fs::create_dir(to).map_err(|error| Error::io(to, error))?;
-    for path in entries(from)? {
+    for path in if everything { all_entries(from)? } else { entries(from)? } {
         let target = to.join(path.file_name().expect("entries have names"));
         if is_link(&path) {
-            let leads_to = link_target(&path).map_err(|error| Error::io(&path, error))?;
-            if !stays_inside(root, &path, &leads_to) {
-                return Err(Error::invalid(format!(
-                    "{} is a link that leads outside the skill.",
-                    path.display()
-                )));
-            }
+            let leads_to = check_link(root, &path)?;
             copy_link(&leads_to, path.is_dir(), &target)?;
         } else if path.is_dir() {
-            copy_into(root, &path, &target)?;
+            copy_into(root, &path, &target, everything)?;
         } else if path.is_file() {
             fs::copy(&path, &target).map_err(|error| Error::io(&path, error))?;
         }
@@ -112,6 +112,34 @@ fn copy_link(leads_to: &Path, is_folder: bool, target: &Path) -> Result<()> {
         std::os::windows::fs::symlink_file(leads_to, target)
     };
     made.map_err(|error| Error::io(target, error))
+}
+
+/// Fails when a link in the folder leads outside it. Such a link would break,
+/// or lead somewhere new, if the folder moved.
+pub fn refuse_outside_links(folder: &Path) -> Result<()> {
+    let mut waiting = vec![folder.to_path_buf()];
+    while let Some(next) = waiting.pop() {
+        for path in entries(&next)? {
+            if is_link(&path) {
+                check_link(folder, &path)?;
+            } else if path.is_dir() {
+                waiting.push(path);
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Returns where a link leads, or an error when that is outside `root`.
+fn check_link(root: &Path, link: &Path) -> Result<PathBuf> {
+    let leads_to = link_target(link).map_err(|error| Error::io(link, error))?;
+    if !stays_inside(root, link, &leads_to) {
+        return Err(Error::invalid(format!(
+            "{} is a link that leads outside the skill.",
+            link.display()
+        )));
+    }
+    Ok(leads_to)
 }
 
 /// Works on the text of the paths, so it is also right for broken links.
@@ -140,17 +168,34 @@ pub fn move_path(from: &Path, to: &Path) -> Result<()> {
         Ok(()) => Ok(()),
         // Another disk: copy first, and delete only after the copy worked.
         Err(error) if error.kind() == io::ErrorKind::CrossesDevices => {
-            copy_folder(from, to)?;
-            if hash_folder(from)? != hash_folder(to)? {
-                return Err(Error::conflict(format!(
-                    "{} changed while it was being moved. Nothing was deleted.",
-                    from.display()
-                )));
+            copy_at_once(from, to, true)?;
+            let removed = remove_moved(from, to);
+            if removed.is_err() {
+                // The original is still whole, so our copy is not needed.
+                fs::remove_dir_all(to).map_err(|error| Error::io(to, error))?;
             }
-            fs::remove_dir_all(from).map_err(|error| Error::io(from, error))
+            removed
         }
         Err(error) => Err(Error::io(from, error)),
     }
+}
+
+/// Deletes the original after a move to another disk. The rename comes first:
+/// it works completely or not at all, so a failure never leaves half a folder.
+fn remove_moved(from: &Path, copy: &Path) -> Result<()> {
+    if hash_folder(from)? != hash_folder(copy)? {
+        return Err(Error::conflict(format!(
+            "{} changed while it was being moved. Nothing was deleted.",
+            from.display()
+        )));
+    }
+    let parent = create_parent(from)?;
+    let doomed = tempfile::Builder::new()
+        .prefix(".skill-difference-")
+        .tempdir_in(parent)
+        .map_err(|error| Error::io(parent, error))?;
+    // Dropping `doomed` at the end deletes it with everything inside.
+    fs::rename(from, doomed.path().join("old")).map_err(|error| Error::io(from, error))
 }
 
 /// Replaces a file in one step, so a crash never leaves half a file. Keeps the
@@ -214,12 +259,15 @@ fn hash_into(folder: &Path, prefix: &str, hasher: &mut Sha256) -> Result<()> {
 
 /// The entries of a folder in a fixed order, without system files.
 pub fn entries(folder: &Path) -> Result<Vec<PathBuf>> {
+    let mut paths = all_entries(folder)?;
+    paths.retain(|path| !IGNORED.iter().any(|name| path.file_name() == Some(name.as_ref())));
+    Ok(paths)
+}
+
+fn all_entries(folder: &Path) -> Result<Vec<PathBuf>> {
     let mut paths = Vec::new();
     for entry in fs::read_dir(folder).map_err(|error| Error::io(folder, error))? {
-        let entry = entry.map_err(|error| Error::io(folder, error))?;
-        if !IGNORED.iter().any(|name| entry.file_name() == *name) {
-            paths.push(entry.path());
-        }
+        paths.push(entry.map_err(|error| Error::io(folder, error))?.path());
     }
     paths.sort();
     Ok(paths)
