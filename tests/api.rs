@@ -436,7 +436,7 @@ fn insights_and_organizing_have_the_promised_shape() {
 
     world.skill("code/app/.claude/skills/deploy");
     let found = world.call("projects.find", json!({"folder": "~/code"}));
-    let path = world.home.join("code/app");
+    let path = world.home.join("code").join("app");
     assert_eq!(found, json!({"paths": [path]}));
     let project = world.call("projects.add", json!({"path": path}))["id"].clone();
     let projects = world.call("projects.list", json!({}));
