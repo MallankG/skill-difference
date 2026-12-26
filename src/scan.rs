@@ -188,7 +188,10 @@ pub fn scan_projects(projects: &[(String, PathBuf, bool)], agents: &[Agent]) -> 
         } else {
             for agent in agents {
                 if let Some(folder) = &agent.project_dir {
-                    roots.entry(path.join(folder)).or_insert_with(new_root).add_agent(agent);
+                    roots
+                        .entry(files::join(path, folder))
+                        .or_insert_with(new_root)
+                        .add_agent(agent);
                 }
             }
         }

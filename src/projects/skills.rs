@@ -151,7 +151,7 @@ fn skill_folders(app: &App, project: &Project) -> Result<BTreeMap<PathBuf, Vec<S
     }
     for agent in agents::active(app)? {
         let Some(inside) = &agent.project_dir else { continue };
-        let readers = folders.entry(project.path.join(inside)).or_default();
+        let readers = folders.entry(files::join(&project.path, inside)).or_default();
         if agent.is_installed(&app.home) {
             readers.push(agent.id);
         }

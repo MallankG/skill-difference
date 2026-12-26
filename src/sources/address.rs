@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::error::{Error, Result};
+use crate::files;
 use crate::library::SourceKind;
 
 /// Where to look for skills.
@@ -130,7 +131,7 @@ fn is_archive(text: &str) -> bool {
 /// Replaces a leading `~` with the home folder.
 pub(crate) fn expand_home(path: &Path, home: &Path) -> PathBuf {
     match path.to_str().and_then(|text| text.strip_prefix('~')) {
-        Some(rest) => home.join(rest.trim_start_matches(['/', '\\'])),
+        Some(rest) => files::join(home, rest.trim_start_matches(['/', '\\'])),
         None => path.to_path_buf(),
     }
 }

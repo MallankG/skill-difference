@@ -461,7 +461,7 @@ pub(crate) fn expand(home: &Path, path: &str) -> PathBuf {
         return home.to_path_buf();
     }
     let inside_home = path.strip_prefix("~/").or_else(|| path.strip_prefix("~\\"));
-    home.join(inside_home.unwrap_or(path))
+    files::join(home, inside_home.unwrap_or(path))
 }
 
 /// Turns a path into the real places to look.
@@ -473,9 +473,9 @@ fn candidates(home: &Path, path: &str) -> Vec<PathBuf> {
     let mut paths = vec![expand(home, path)];
     if let Some(rest) = path.strip_prefix(".config/") {
         if cfg!(target_os = "macos") {
-            paths.push(home.join("Library/Application Support").join(rest));
+            paths.push(files::join(&home.join("Library/Application Support"), rest));
         } else if cfg!(windows) {
-            paths.push(home.join("AppData/Roaming").join(rest));
+            paths.push(files::join(&home.join("AppData/Roaming"), rest));
         }
     }
     paths

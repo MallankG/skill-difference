@@ -26,7 +26,7 @@ fn setup() -> Setup {
     let home = TempDir::new().unwrap();
     let app = App::open(home.path()).unwrap();
     fs::create_dir(app.home.join(".claude")).unwrap();
-    let folder = app.home.join("work/site");
+    let folder = files::join(&app.home, "work/site");
     fs::create_dir_all(&folder).unwrap();
     let id = projects::add(&app, &folder, Kind::Project, None).unwrap();
     Setup { _home: home, app, folder, id }
@@ -47,7 +47,7 @@ impl Setup {
     }
 
     fn in_project(&self, slug: &str) -> PathBuf {
-        self.folder.join(".claude/skills").join(slug)
+        files::join(&self.folder, ".claude/skills").join(slug)
     }
 
     fn add_to_library(&self, slug: &str, text: &str) {

@@ -4,6 +4,7 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 use skill_difference::error::{Error, Result};
+use skill_difference::files;
 
 use super::show::text;
 use super::{Session, Where};
@@ -37,7 +38,7 @@ pub fn preset_id(session: &Session, name: &str) -> Result<String> {
 pub fn project_id(session: &Session, name: &str) -> Result<String> {
     let projects = items(session.call("projects.list", json!({}))?);
     // `.` and other short forms of the path work too.
-    let path = Path::new(name).canonicalize().unwrap_or_default();
+    let path = files::canonicalize(Path::new(name)).unwrap_or_default();
     if let Some(project) = projects.iter().find(|one| Path::new(&text(&one["path"])) == path) {
         return Ok(text(&project["id"]));
     }

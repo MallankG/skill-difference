@@ -46,7 +46,7 @@ pub fn readers(app: &App) -> Result<Vec<Reader>> {
         // A linked folder belongs to no known agent.
         for project in projects.iter().filter(|project| !project.linked) {
             if let Some(folder) = &agent.project_dir {
-                add(Some(project.id.clone()), &project.path.join(folder));
+                add(Some(project.id.clone()), &files::join(&project.path, folder));
             }
         }
     }
@@ -86,7 +86,7 @@ pub fn target_folder(app: &App, agents: &[Agent], target: &Target) -> Result<Pat
         let message = format!("{} has no skills folder inside projects.", agent.name);
         Error::new(Code::Unsupported, message)
     })?;
-    Ok(project.path.join(folder))
+    Ok(files::join(&project.path, folder))
 }
 
 /// Antigravity is reported not to follow links in projects, and on macOS not

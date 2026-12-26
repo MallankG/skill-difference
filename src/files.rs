@@ -25,6 +25,13 @@ pub fn canonicalize(path: &Path) -> io::Result<PathBuf> {
     dunce::canonicalize(path)
 }
 
+/// Like `join`, but with the separators of this system. Our lists write folders
+/// as `.claude/skills`. On Windows, `join` would keep that `/`, and then the
+/// saved text of a path would not equal the text of the same path elsewhere.
+pub fn join(folder: &Path, inside: impl AsRef<Path>) -> PathBuf {
+    folder.join(inside).components().collect()
+}
+
 /// True when something is at `path`, including a broken link.
 pub fn occupied(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok()

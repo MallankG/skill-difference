@@ -4,6 +4,8 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::files;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Format {
     Json,
@@ -175,7 +177,7 @@ impl McpAgent {
             Some(files) if cfg!(windows) => files,
             _ => self.files,
         };
-        let paths: Vec<PathBuf> = files.iter().map(|file| home.join(file)).collect();
+        let paths: Vec<PathBuf> = files.iter().map(|file| files::join(home, file)).collect();
         let existing = paths.iter().find(|path| path.exists());
         existing.unwrap_or(&paths[0]).clone()
     }

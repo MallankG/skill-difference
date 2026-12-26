@@ -9,7 +9,7 @@ use rusqlite::types::Value;
 use serde_json::json;
 use skill_difference::app::App;
 use skill_difference::error::{Code, Error};
-use skill_difference::files::{hash_folder, is_link, link_folder, link_target, occupied};
+use skill_difference::files::{self, hash_folder, is_link, link_folder, link_target, occupied};
 use skill_difference::library::{self, Confirm, Mode, Source, SourceKind, Target, disk_id};
 use skill_difference::parked::{self, Kind};
 use tempfile::TempDir;
@@ -33,7 +33,7 @@ impl World {
     }
 
     fn path(&self, relative: &str) -> PathBuf {
-        self.app.home.join(relative)
+        files::join(&self.app.home, relative)
     }
 
     /// Writes a skill folder with two files.
