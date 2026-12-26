@@ -247,7 +247,7 @@ fn a_new_source_is_checked_and_cleaned() {
 }
 
 #[test]
-#[ignore = "needs the library module"]
+
 fn updates_are_applied_one_by_one() {
     let (_home, app) = setup();
     let repo = two_skills();

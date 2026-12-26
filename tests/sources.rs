@@ -167,7 +167,7 @@ fn reads_one_folder_from_github() {
 }
 
 #[test]
-#[ignore = "needs the library module"]
+
 fn installs_with_the_right_source() {
     let (_home, app) = setup();
     let repo = Repo::new();
@@ -190,7 +190,7 @@ fn installs_with_the_right_source() {
 }
 
 #[test]
-#[ignore = "needs the library module"]
+
 fn installs_everything_or_nothing() {
     let (_home, app) = setup();
     for name in ["a", "b", "c"] {
