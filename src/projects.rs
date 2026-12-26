@@ -1,0 +1,1 @@
+//! Skills inside project folders.

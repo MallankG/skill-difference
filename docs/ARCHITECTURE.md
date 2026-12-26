@@ -1,0 +1,197 @@
+# Architecture
+
+One Rust program, `skill-difference`. With no command it starts a server on this
+computer only and opens a page in the browser. With a command it does one thing
+in the terminal. Both call the same library functions.
+
+```
+page (ui/, TypeScript) ─ HTTP + key ─┐
+command line (src/main.rs) ──────────┼─> library functions ─> files + SQLite
+background service ──────────────────┘
+```
+
+## Rules every module follows
+
+1. **Take `&App`.** Never read the real home folder directly. Tests use
+   `App::open(tempdir)`, so they cannot touch real files.
+2. **Never delete a person's files.** Use `parked::park`. Never overwrite a path
+   we did not create: return `Code::Conflict` with the path in `details`.
+3. **Ask before surprises.** When an action affects more agents than asked, or
+   files the person edited, return `Code::NeedsConfirmation` and change nothing.
+   The caller repeats it with `Confirm`.
+4. **Check first, then change.** Check the whole batch before touching anything.
+   If a later step fails, undo the earlier ones.
+5. **Take `app.write_lock()` once**, in the outermost public function that
+   changes files. It is not re-entrant: a function that holds it must call
+   private helpers, not other public functions that lock.
+6. **Never hold `app.db()` across a call** to another function that uses it.
+7. **Never run anything from a skill.** Never follow a link out of a skill.
+   Treat skill text, repositories, logs and web answers as untrusted data.
+8. **Private stays private.** Never store or print log text, tokens or MCP
+   secrets. No analytics. The network is used only for what the person asked.
+9. **Say it plainly.** Error messages are sentences a beginner understands.
+10. Must work on macOS, Windows and Linux. No shell strings: pass arguments as a
+    list.
+
+## Data
+
+Everything we own is in `~/.skill-difference/`: `library/`, `parked/`,
+`versions/`, `cache/` and `data.sqlite` (tables in `src/schema.sql`).
+
+Every skill on disk has an `id`: `lib:<slug>` when it is in the library, or
+`disk:<16 hex digits>`, from the SHA-256 of its real path. Skills outside the
+library stay where they are. Nothing is moved into the library until asked.
+
+## Modules
+
+| Module | Job |
+| --- | --- |
+| `app`, `error`, `files`, `parked` | Foundation. Shared by all. |
+| `agents`, `scan`, `metadata` | Which agents exist and what is in their folders |
+| `library` | Install, deploy, undeploy, delete, on/off, versions, edit, adopt |
+| `sources`, `market`, `safety`, `updates` | Getting skills, checking them, keeping them new |
+| `usage`, `insights` | Counting use, duplicates, unused skills, context cost |
+| `organize`, `projects` | Tags, notes, stars, presets, project folders |
+| `mcp`, `backup`, `service` | MCP servers, Git backup, background service |
+| `api`, `server`, `main` | The same functions over HTTP and the command line |
+
+## HTTP API
+
+Every call is `POST /api/<name>` with a JSON body and the header
+`X-Skill-Difference-Key`. Success returns JSON. Failure returns
+`{"error": {"code", "message", "details": []}}` and a 4xx or 5xx status.
+`code` is one of `not_found`, `conflict`, `needs_confirmation`, `invalid`,
+`unsupported`, `network`, `git`, `io`, `database`.
+
+The server listens on 127.0.0.1 only. It refuses requests whose `Host` is not
+its own address, whose `Origin` is another site, or whose key is wrong. The key
+is random for each start and reaches the page in the address after `#`, which
+browsers never send to a server.
+
+Types: `Target = {agent_id, project_id?}`, `Confirm = {shared?, edited?}`,
+`Source = {kind: local|archive|git|skills_sh, url, reference, subpath, revision}`,
+`Mode = "link" | "copy"`. Times are RFC 3339 text. `?` marks an optional field.
+
+### Skills
+
+| Name | Body | Returns |
+| --- | --- | --- |
+| `skills.list` | `{}` | `{skills: SkillRow[], installed_agents: id[], unreadable_folders: [{path, reason}]}` |
+| `skills.get` | `{id}` | `SkillRow & {document: string, file_list: [{path, bytes, executable}], versions: Version[], shared_with: {[location_path]: agent_id[]}}` |
+| `skills.read_file` | `{id, path}` | `{text: string \| null, reason?: "binary" \| "too_large"}` |
+| `skills.edit` | `{id, path, text, expected_hash}` | `{content_hash, kept_copies: path[]}` |
+| `skills.deploy` | `{ids, targets: Target[], mode?}` | `{}` (a disk skill is adopted first) |
+| `skills.undeploy` | `{ids, targets, confirm?}` | `{undo_ids: string[]}` |
+| `skills.delete` | `{ids, confirm?}` | `{undo_id}` |
+| `skills.switch_off` | `{id, confirm?}` | `{undo_id}` |
+| `skills.switch_on` | `{id}` (the `off_id`) | `{}` |
+| `skills.adopt` | `{ids}` | `{slugs}` |
+| `skills.export` | `{id, folder}` | `{path}` |
+| `skills.reveal` | `{id}` | `{}` opens the folder in the file manager |
+| `skills.label` | `{ids, note?, starred?, add_tags?, remove_tags?}` | `{}` |
+| `skills.restore_version` | `{id, version_id}` | `{kept_copies}` |
+| `tags.rename` / `tags.delete` | `{tag, to}` / `{tag}` | `{}` |
+| `trash.list` | `{}` | `Parked[]` |
+| `trash.restore` / `trash.delete_forever` | `{id}` | `{}` |
+
+```ts
+type SkillRow = {
+  id: string; slug: string | null; name: string; description: string | null;
+  path: string; content_hash: string | null;
+  locations: { path: string; is_link: boolean; agents: string[];
+               origin: "global" | "project" | "plugin"; project_id: string | null }[];
+  agents: string[];              // installed agents that can use it now
+  files: number; bytes: number;
+  problems: { kind: string; detail?: string }[];
+  managed_by: "library" | "plugin" | "disk";
+  off_id: string | null;         // set when switched off
+  tags: string[]; note: string; starred: boolean; presets: string[];
+  source: Source | null; update_status: string | null; update_detail: string | null;
+  cost: { always: number; on_use: number };           // estimated tokens
+  usage: { runs: number; runs_30d: number; last_at: string | null;
+           quality: "exact" | "estimate" | "none" };  // none = no readable log
+};
+type Version = { id: string; at: string; reason: string; content_hash: string };
+type Parked = { id: string; kind: string; label: string; at: string;
+                items: { original: string; link_target: string | null }[] };
+```
+
+### Installing and updating
+
+| Name | Body | Returns |
+| --- | --- | --- |
+| `install.preview` | `{from}` a path, archive, Git address or `owner/repo[/skill]` | `{preview_id, source, skills: [{subpath, name, description, slug, installed: bool, files, bytes, findings: Finding[]}]}` |
+| `install.confirm` | `{preview_id, choices: [{subpath, name?}], targets, mode?}` | `{slugs}` |
+| `install.cancel` | `{preview_id}` | `{}` |
+| `market.search` | `{query}` | `MarketSkill[]` |
+| `market.board` | `{board: "hot" \| "trending" \| "all"}` | `MarketSkill[]` |
+| `updates.check` | `{ids?}` | `[{slug, status, detail}]` |
+| `updates.preview` | `{id}` | `{changes: FileChange[], loses: path[], findings: Finding[]}` |
+| `updates.apply` | `{ids, confirm?}` | `[{slug, status: "updated" \| "current" \| "needs_confirmation" \| "error", detail, kept_copies}]` |
+| `updates.set_source` | `{id, source: Source \| null}` | `{}` |
+| `repos.list` / `repos.dismiss` | `{}` / `{url, subpath}` | `[{url, new_skills: [{subpath, name}]}]` / `{}` |
+
+```ts
+type Finding = { level: "info" | "warning" | "danger"; title: string; file: string;
+                 line: number | null; excerpt: string };
+type FileChange = { path: string; kind: "added" | "removed" | "changed"; diff: string | null };
+type MarketSkill = { id: string; name: string; source: string; installs: number; from: string };
+```
+
+### Insights
+
+| Name | Body | Returns |
+| --- | --- | --- |
+| `usage.refresh` | `{}` | `{logs_read, agents: [{agent_id, quality, found: bool}]}` |
+| `usage.chart` | `{days, by: "skill" \| "agent" \| "project"}` | `[{day, key, runs}]` |
+| `insights.duplicates` | `{}` | `[{kind: "identical" \| "same_name", name, ids}]` |
+| `insights.unused` | `{days}` | `{ids, unknown_ids, tracked_since: string \| null}` |
+
+### Organizing
+
+| Name | Body | Returns |
+| --- | --- | --- |
+| `presets.list` | `{}` | `[{id, name, description, icon, slugs}]` |
+| `presets.save` | `{id?, name, description?, icon?, slugs}` | `{id}` |
+| `presets.delete` / `presets.order` | `{id}` / `{ids}` | `{}` |
+| `presets.add_to` | `{id, targets, mode?}` | `{}` |
+| `presets.remove_from` | `{id, targets, confirm?}` | `{undo_ids}` |
+| `projects.list` | `{}` | `[{id, name, path, kind: "project" \| "linked", exists, skills: ProjectSkill[]}]` |
+| `projects.add` | `{path, kind?, name?}` | `{id}` |
+| `projects.find` | `{folder}` | `{paths}` |
+| `projects.remove` / `projects.order` | `{id}` / `{ids}` | `{}` never touches files |
+| `projects.pull` / `projects.push` | `{id, path, confirm?}` | `{}` copy to the library / from it |
+| `agents.list` | `{}` | `AgentRow[]` |
+| `agents.save` | `{id, enabled?, skills_dir?, project_dir?, custom_name?, icon?}` | `{}` (null resets a folder) |
+| `agents.delete` / `agents.order` | `{id}` custom only / `{ids}` | `{}` |
+
+```ts
+type ProjectSkill = { name: string; path: string; agents: string[]; slug: string | null;
+  status: "project_only" | "same" | "project_newer" | "library_newer" | "both_changed" };
+type AgentRow = { id: string; name: string; skills_dir: string; project_dir: string | null;
+  also_reads: string[]; installed: boolean; enabled: boolean; custom: boolean; icon: string | null;
+  default_skills_dir: string | null; usage: "exact" | "estimate" | "none"; mcp: boolean };
+```
+
+### MCP, backup and settings
+
+| Name | Body | Returns |
+| --- | --- | --- |
+| `mcp.list` | `{}` | `[{agent_id, file, error, servers: McpServer[]}]` |
+| `mcp.save` | `{agent_id, name, server: McpServer}` | `{}` |
+| `mcp.remove` / `mcp.switch` | `{agent_id, name}` / `{agent_id, name, on}` | `{undo_id}` / `{}` |
+| `backup.status` | `{}` | `{connected, url, branch, device, auto, last_at, pending, error, conflicts: [{slug}]}` |
+| `backup.connect` | `{url, branch?}` | `{}` |
+| `backup.disconnect` | `{}` | `{}` |
+| `backup.run` | `{}` | `{pushed, pulled: slug[], conflicts: slug[], skipped: [{slug, reason}]}` |
+| `backup.resolve` | `{slug, keep: "mine" \| "theirs" \| "both"}` | `{}` |
+| `backup.history` | `{}` | `[{id, at, device, message}]` |
+| `backup.restore` | `{id}` | `{}` |
+| `settings.get` / `settings.save` | `{}` / partial | `{theme, text_size, language, mode, library_path, proxy, check_every_hours, auto_update, auto_backup, device}` |
+| `service.status` / `service.set` | `{}` / `{on}` | `{supported, on}` / same |
+| `activity.list` | `{limit?}` | `[{at, action, detail}]` |
+| `app.info` | `{}` | `{version, data_folder, platform, latest_version: string \| null}` |
+
+`McpServer = {name, on, transport: "stdio" | "http", command: string | null, args: string[],
+url: string | null, env: {[name]: string}, headers: {[name]: string}}`. Secret
+values are returned as `"••••"`. Sending `"••••"` back keeps the stored value.
