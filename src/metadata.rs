@@ -65,6 +65,26 @@ pub fn parse(text: &str) -> Metadata {
     metadata
 }
 
+/// The text after the header, which an agent reads only when it uses the skill.
+/// Without a header this is the whole file.
+pub fn body(text: &str) -> &str {
+    if header(text).is_none() {
+        return text;
+    }
+    let mut position = 0;
+    let mut markers = 0;
+    for line in text.split_inclusive('\n') {
+        position += line.len();
+        if line.trim_start_matches('\u{feff}').trim_end() == "---" {
+            markers += 1;
+        }
+        if markers == 2 {
+            break;
+        }
+    }
+    &text[position..]
+}
+
 /// Returns the lines between the first two `---` lines.
 fn header(text: &str) -> Option<String> {
     // Some Windows editors add an invisible marker at the start of a file.
@@ -139,6 +159,14 @@ mod tests {
         assert_eq!(metadata.name.as_deref(), Some("pdf"));
         assert_eq!(metadata.description.as_deref(), Some("Use when: a PDF is open"));
         assert!(matches!(metadata.problems[..], [Problem::InvalidHeader(_)]));
+    }
+
+    #[test]
+    fn finds_the_text_after_the_header() {
+        assert_eq!(body("---\nname: pdf\n---\n# PDF\n---\nmore"), "# PDF\n---\nmore");
+        assert_eq!(body("\u{feff}---\r\nname: pdf\r\n---\r\ntext"), "text");
+        assert_eq!(body("---\nname: pdf\n---"), "");
+        assert_eq!(body("# No header"), "# No header");
     }
 
     #[test]

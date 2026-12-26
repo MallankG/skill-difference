@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use skill_difference::agents::built_in;
 use skill_difference::metadata::Problem;
-use skill_difference::scan::{Report, Skill, scan};
+use skill_difference::scan::{Origin, Report, Skill, disk_id, scan, scan_projects};
 use tempfile::TempDir;
 
 fn add_skill(home: &Path, folder: &str) {
@@ -137,6 +137,132 @@ mod links {
         assert_eq!(report.skills.len(), 2);
         assert_eq!(find(&report, "gone").problems, [Problem::BrokenLink]);
         assert!(find(&report, "good").problems.is_empty());
+    }
+}
+
+#[test]
+fn ids_are_stable_and_different_for_each_folder() {
+    let home = TempDir::new().unwrap();
+    add_skill(home.path(), ".claude/skills/pdf");
+    add_skill(home.path(), ".codex/skills/pdf");
+    let ids = |report: Report| report.skills.into_iter().map(|skill| skill.id).collect::<Vec<_>>();
+    let first = ids(scan(home.path(), &built_in()));
+    assert_eq!(first, ids(scan(home.path(), &built_in())));
+    assert_ne!(first[0], first[1]);
+    assert!(first.contains(&disk_id(&home.path().join(".claude/skills/pdf"))));
+    let digits = first[0].strip_prefix("disk:").unwrap();
+    assert!(digits.len() == 16 && digits.chars().all(|c| c.is_ascii_hexdigit()));
+}
+
+mod plugins {
+    use serde_json::{Value, json};
+
+    use super::*;
+
+    fn write_json(home: &Path, file: &str, value: &Value) {
+        let path = home.join(file);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, value.to_string()).unwrap();
+    }
+
+    /// Two versions are in the cache, but only `2.0` is installed.
+    fn home_with_plugin() -> (TempDir, PathBuf) {
+        let home = TempDir::new().unwrap();
+        let plugin = ".claude/plugins/cache/market/docs-kit";
+        add_skill(home.path(), &format!("{plugin}/1.0/skills/review"));
+        add_skill(home.path(), &format!("{plugin}/2.0/skills/review"));
+        let install = home.path().join(plugin).join("2.0");
+        (home, install)
+    }
+
+    #[test]
+    fn accepts_the_known_shapes_of_the_list() {
+        let (home, install) = home_with_plugin();
+        let entry = json!({ "scope": "user", "installPath": install, "version": "2.0" });
+        for list in [
+            json!({ "version": 2, "plugins": { "docs@market": [entry, entry] } }),
+            json!({ "version": 1, "plugins": { "docs@market": entry } }),
+            json!({ "docs@market": [entry] }),
+        ] {
+            write_json(home.path(), ".claude/plugins/installed_plugins.json", &list);
+            let report = scan(home.path(), &built_in());
+            let skill = find(&report, "review");
+            assert_eq!(skill.agents, ["claude-code"]);
+            assert_eq!(skill.locations.len(), 1);
+            assert_eq!(skill.locations[0].origin, Origin::Plugin);
+            assert_eq!(skill.locations[0].plugin.as_deref(), Some("docs"));
+            assert!(skill.path.ends_with("2.0/skills/review"));
+        }
+    }
+
+    #[test]
+    fn uses_the_name_in_the_plugin_and_skips_switched_off_plugins() {
+        let (home, install) = home_with_plugin();
+        let list = json!({ "plugins": { "docs@market": [{ "installPath": install }] } });
+        write_json(home.path(), ".claude/plugins/installed_plugins.json", &list);
+        write_json(&install, ".claude-plugin/plugin.json", &json!({ "name": "real-name" }));
+        let report = scan(home.path(), &built_in());
+        let place = &find(&report, "review").locations[0];
+        assert_eq!(place.plugin.as_deref(), Some("real-name"));
+
+        let off = json!({ "enabledPlugins": { "docs@market": false } });
+        write_json(home.path(), ".claude/settings.json", &off);
+        assert!(scan(home.path(), &built_in()).skills.is_empty());
+    }
+
+    #[test]
+    fn unknown_shapes_are_ignored() {
+        let (home, _) = home_with_plugin();
+        for list in [
+            json!([1, 2]),
+            json!({ "plugins": 7 }),
+            json!({ "plugins": { "a": null, "b": [3], "c": { "installPath": 1 } } }),
+            json!({ "plugins": { "a": { "installPath": "relative/path" } } }),
+        ] {
+            write_json(home.path(), ".claude/plugins/installed_plugins.json", &list);
+            assert!(scan(home.path(), &built_in()).skills.is_empty());
+        }
+        fs::write(home.path().join(".claude/plugins/installed_plugins.json"), "{ half").unwrap();
+        assert!(scan(home.path(), &built_in()).skills.is_empty());
+    }
+}
+
+mod projects {
+    use super::*;
+
+    #[test]
+    fn lists_project_and_linked_folders() {
+        let folder = TempDir::new().unwrap();
+        add_skill(folder.path(), "site/.claude/skills/deploy");
+        add_skill(folder.path(), "shared/notes");
+        let projects = [
+            ("p1".to_string(), folder.path().join("site"), false),
+            ("p2".to_string(), folder.path().join("shared"), true),
+            ("p3".to_string(), folder.path().join("missing"), false),
+        ];
+        let report = scan_projects(&projects, &built_in());
+        assert_eq!(report.skills.len(), 2);
+
+        let deploy = find(&report, "deploy");
+        assert_eq!(deploy.agents, ["claude-code"]);
+        assert_eq!(deploy.locations[0].origin, Origin::Project);
+        assert_eq!(deploy.locations[0].project_id.as_deref(), Some("p1"));
+
+        let notes = find(&report, "notes");
+        assert!(notes.agents.is_empty());
+        assert_eq!(notes.locations[0].project_id.as_deref(), Some("p2"));
+    }
+
+    #[test]
+    fn a_home_that_is_also_a_project_lists_nothing_twice() {
+        let home = TempDir::new().unwrap();
+        add_skill(home.path(), ".claude/skills/pdf");
+        let mut report = scan(home.path(), &built_in());
+        let project = [("p1".to_string(), home.path().to_path_buf(), false)];
+        report.add(scan_projects(&project, &built_in()));
+        let skill = find(&report, "pdf");
+        assert_eq!(skill.locations.len(), 1);
+        assert_eq!(skill.locations[0].origin, Origin::Global);
     }
 }
 
