@@ -271,11 +271,12 @@ fn note_tracking(app: &App, agent_id: &str, collected: &Collected, now: i64) -> 
         _ => i64::MIN,
     };
     let earlier = tracking(app, agent_id)?;
+    // Codex compresses logs that are a few days old. After a longer break, some
+    // may have become unreadable before we saw them.
+    let still_readable = if collected.incomplete { now - 24 * 60 * 60 } else { oldest_complete };
     let since = match earlier {
-        // Nothing can have been deleted unseen since the last time.
-        Some(earlier) if agent_id != "claude-code" || earlier.checked >= oldest_complete => {
-            earlier.since
-        }
+        // Nothing can have been lost unseen since the last time.
+        Some(earlier) if earlier.checked >= still_readable => earlier.since,
         _ => collected.earliest.unwrap_or(now).clamp(oldest_complete, now),
     };
     app.set_setting(&format!("usage_since:{agent_id}"), Some(&time_text(since)))?;

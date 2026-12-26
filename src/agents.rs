@@ -422,11 +422,14 @@ fn refuse_deployed(agent: &str, mut slugs: Vec<String>) -> Result<()> {
 }
 
 /// Library skills in this agent's global folder, or in its project folders.
+/// Projects that are not in the list any more do not count: nobody could take
+/// the skills out there.
 fn deployed(app: &App, id: &str, in_projects: bool) -> Result<Vec<String>> {
     let db = app.db();
     let mut query = db.prepare(
         "SELECT DISTINCT slug FROM deployments
-         WHERE agent_id = ?1 AND (project_id <> '') = ?2",
+         WHERE agent_id = ?1 AND (project_id <> '') = ?2
+           AND (project_id = '' OR project_id IN (SELECT id FROM projects))",
     )?;
     let slugs = query.query_map(params![id, in_projects], |row| row.get(0))?;
     Ok(slugs.collect::<rusqlite::Result<_>>()?)
@@ -441,7 +444,7 @@ pub(crate) fn is_ours(app: &App, real: &Path) -> Result<bool> {
 /// Follows links like `fs::canonicalize`, but also works when the last folders
 /// do not exist yet.
 pub(crate) fn real_path(path: &Path) -> PathBuf {
-    if let Ok(real) = path.canonicalize() {
+    if let Ok(real) = files::canonicalize(path) {
         return real;
     }
     match (path.parent(), path.file_name()) {

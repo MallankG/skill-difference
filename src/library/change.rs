@@ -135,11 +135,11 @@ fn path_inside(skill: &Path, relative_path: &str) -> Result<PathBuf> {
     }
 
     let path = skill.join(relative);
-    let real_skill = fs::canonicalize(skill).map_err(|error| Error::io(skill, error))?;
+    let real_skill = files::canonicalize(skill).map_err(|error| Error::io(skill, error))?;
     // The file may be new. Then its nearest existing parent decides.
     let existing = path.ancestors().find(|part| files::occupied(part)).unwrap_or(skill);
     // This also fails for a broken link, which could lead anywhere.
-    let real = fs::canonicalize(existing).map_err(|_| refused())?;
+    let real = files::canonicalize(existing).map_err(|_| refused())?;
     if !real.starts_with(&real_skill) || path.is_dir() {
         return Err(refused());
     }
@@ -282,12 +282,7 @@ pub fn settle(place: &Path) -> Result<()> {
     let (new, old) = (beside(place, "new"), beside(place, "old"));
     if files::occupied(&old) {
         if files::occupied(place) {
-            // The old files are saved as a version. Only a Git history is not
-            // part of a version, so it moves to the new folder.
-            let (old_git, git) = (old.join(".git"), place.join(".git"));
-            if files::occupied(&old_git) && !files::occupied(&git) {
-                fs::rename(&old_git, &git).map_err(|error| Error::io(&old_git, error))?;
-            }
+            keep_git_history(&old, place)?;
             // A leftover that cannot be deleted now is only in the way later.
             let _ = fs::remove_dir_all(&old);
         } else {
@@ -296,6 +291,27 @@ pub fn settle(place: &Path) -> Result<()> {
     }
     if files::occupied(&new) {
         let _ = fs::remove_dir_all(&new);
+    }
+    Ok(())
+}
+
+/// The old files are saved as a version. Only Git histories are not part of a
+/// version, so they move to the same place in the new folder. A skill can also
+/// hold other repositories in its subfolders.
+fn keep_git_history(old: &Path, new: &Path) -> Result<()> {
+    if files::is_link(old) {
+        return Ok(()); // What a link leads to is not ours to change.
+    }
+    for path in files::all_entries(old)? {
+        let target = new.join(path.file_name().unwrap_or_default());
+        if path.file_name() == Some(".git".as_ref()) {
+            if !files::occupied(&target) {
+                fs::create_dir_all(new).map_err(|error| Error::io(new, error))?;
+                fs::rename(&path, &target).map_err(|error| Error::io(&path, error))?;
+            }
+        } else if path.is_dir() {
+            keep_git_history(&path, &target)?;
+        }
     }
     Ok(())
 }

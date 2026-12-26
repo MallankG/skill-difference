@@ -13,6 +13,7 @@ use super::change;
 use super::move_library::{self, LibraryLink};
 use crate::app::{App, WriteLock};
 use crate::error::Result;
+use crate::files;
 
 const SETTING: &str = "unfinished";
 
@@ -72,5 +73,5 @@ fn recover(app: &App) -> Result<()> {
 /// happens in one step.
 pub fn beside(path: &Path, what: &str) -> PathBuf {
     let name = path.file_name().unwrap_or_default().to_string_lossy();
-    path.with_file_name(format!(".skill-difference-{what}-{name}"))
+    path.with_file_name(format!("{}{what}-{name}", files::TEMPORARY))
 }

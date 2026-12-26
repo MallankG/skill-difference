@@ -37,21 +37,16 @@ pub fn decide(base: Option<&str>, mine: Option<&str>, theirs: Option<&str>) -> A
     }
 }
 
-/// Decides for every skill, except those in `skipped`: we could not read them,
-/// and must not mistake that for a deletion.
+/// Decides for every skill. `base` is empty for a new computer and for a
+/// repository that was made again, so there a missing skill is never taken for a
+/// deleted one. Skills in `skipped` are left out: we could not read them, and
+/// must not mistake that for a deletion.
 pub fn plan(
     base: &Skills,
     mine: &Skills,
     theirs: &Skills,
     skipped: &BTreeSet<String>,
 ) -> BTreeMap<String, Action> {
-    // A side with no skills at all is a new computer, an empty repository or a
-    // disk that is not connected. It never means "delete everything", so we
-    // forget what we knew and copy instead.
-    let nothing = Skills::new();
-    let one_side_empty = (mine.is_empty() && skipped.is_empty()) || theirs.is_empty();
-    let base = if one_side_empty { &nothing } else { base };
-
     let names: BTreeSet<&String> = base.keys().chain(mine.keys()).chain(theirs.keys()).collect();
     names
         .into_iter()
@@ -105,11 +100,11 @@ mod tests {
     }
 
     #[test]
-    fn an_empty_side_never_deletes_everything() {
+    fn a_new_side_never_deletes_everything() {
         let (some, none, skipped) = (skills(&["a", "b"]), Skills::new(), BTreeSet::new());
-        let actions = plan(&some, &none, &some, &skipped);
+        let actions = plan(&none, &none, &some, &skipped);
         assert!(actions.len() == 2 && actions.values().all(|action| *action == Action::TakeTheirs));
-        let actions = plan(&some, &some, &none, &skipped);
+        let actions = plan(&none, &some, &none, &skipped);
         assert!(actions.len() == 2 && actions.values().all(|action| *action == Action::PushMine));
     }
 

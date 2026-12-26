@@ -92,6 +92,8 @@ fn safe_path(name: &str) -> Result<PathBuf> {
             _ if has_drive || part.contains('\0') || (cfg!(windows) && part.contains(':')) => {
                 return Err(unsafe_name());
             }
+            // Windows drops these, so `.. ` would become `..`.
+            _ if cfg!(windows) && part.ends_with(['.', ' ']) => return Err(unsafe_name()),
             _ => path.push(part),
         }
     }

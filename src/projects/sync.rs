@@ -117,22 +117,24 @@ fn other_places(app: &App, slug: &str, path: &Path) -> Result<Vec<String>> {
 
 /// Adds a skill the library does not have yet, and returns its name there.
 fn install(app: &App, skill: &ProjectSkill) -> Result<String> {
+    let from = real_folder(&skill.path)?;
     let source = Source {
         kind: SourceKind::Local,
         url: Some(text(&skill.path)?.to_string()),
         reference: None,
         subpath: None,
-        revision: None,
+        // Tells later whether the project's copy changed, or only the library's.
+        revision: Some(files::hash_folder(&from)?),
     };
     // The folder name is how a project's skill is matched with the library.
     let name = folder_name(&skill.path);
-    let installed = library::install(app, &real_folder(&skill.path)?, Some(&name), source)?;
+    let installed = library::install(app, &from, Some(&name), source)?;
     Ok(installed.slug)
 }
 
 /// The project may hold a link. The library needs the folder it leads to.
 fn real_folder(path: &Path) -> Result<PathBuf> {
-    path.canonicalize().map_err(|error| Error::io(path, error))
+    files::canonicalize(path).map_err(|error| Error::io(path, error))
 }
 
 fn library_copy(app: &App, slug: &str) -> Result<PathBuf> {

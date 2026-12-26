@@ -5,7 +5,7 @@
 //! patterns do not know, and a harmless skill can match one. An empty list
 //! means "nothing known was found", never "this is safe".
 
-use std::fs::{self, File};
+use std::fs::File;
 use std::io::Read;
 use std::path::{Component, Path};
 use std::sync::LazyLock;
@@ -556,7 +556,7 @@ fn is_executable(path: &Path) -> bool {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        fs::metadata(path).is_ok_and(|info| info.permissions().mode() & 0o111 != 0)
+        path.metadata().is_ok_and(|info| info.permissions().mode() & 0o111 != 0)
     }
     #[cfg(not(unix))]
     {

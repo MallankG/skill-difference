@@ -405,6 +405,22 @@ mod opencode {
     }
 }
 
+/// Codex compresses old logs, and we cannot read those.
+#[test]
+fn a_long_break_with_compressed_logs_is_a_gap() {
+    let home = Home::new();
+    home.write(".codex/sessions/a.jsonl.zst", "");
+    let since = |checked: i64| {
+        home.app.set_setting("usage_since:codex", Some("2020-01-01T00:00:00Z")).unwrap();
+        home.app.set_setting("usage_checked:codex", Some(&days_ago(checked))).unwrap();
+        usage::refresh(&home.app).unwrap();
+        home.app.setting("usage_since:codex").unwrap().unwrap()
+    };
+    home.write(".codex/sessions/b.jsonl", "{}\n");
+    assert_eq!(since(0), "2020-01-01T00:00:00Z");
+    assert_ne!(since(30), "2020-01-01T00:00:00Z");
+}
+
 #[test]
 fn says_which_agents_have_logs() {
     let home = Home::new();

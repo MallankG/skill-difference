@@ -87,6 +87,10 @@ impl Computer {
         run_with(&self.app, self).unwrap()
     }
 
+    fn shelf_is_empty(&self) -> bool {
+        self.skills().unwrap().is_empty()
+    }
+
     fn status(&self) -> Status {
         status_of(&self.app, self).unwrap()
     }
@@ -193,15 +197,72 @@ fn a_skill_deleted_there_and_changed_here_is_a_conflict() {
 }
 
 #[test]
-fn an_empty_library_or_repository_is_filled_again() {
-    let (remote, one, _two) = two_computers();
+fn deleting_every_skill_is_followed_and_nothing_comes_back() {
+    let (_remote, one, two) = two_computers();
     one.remove("a").unwrap();
     one.remove("b").unwrap();
-    assert_eq!(one.run().pulled, ["a", "b"]);
-
-    git_in(remote.path(), &["update-ref", "-d", "refs/heads/main"]);
     assert_eq!(one.run().pushed, ["a", "b"]);
-    assert!(one.read("a").is_some());
+    assert_eq!(two.run().pulled, ["a", "b"]);
+    for computer in [&one, &two, &one] {
+        let report = computer.run();
+        assert!(report.pushed.is_empty() && report.pulled.is_empty());
+        assert!(computer.shelf_is_empty());
+    }
+    // A skill that is added later is a new one, not a deleted one.
+    two.write("a", "again");
+    two.run();
+    one.run();
+    assert_eq!(one.read("a").as_deref(), Some("again"));
+}
+
+/// Someone deleted the repository's branch, or made the repository again and
+/// connected an empty computer first. That is not a wish to delete everything.
+#[test]
+fn a_repository_that_starts_again_deletes_nothing() {
+    for with_new_computer in [false, true] {
+        let (remote, one, two) = two_computers();
+        let preset = "INSERT INTO presets VALUES ('p1', 'Daily', 'text', NULL, 1);
+                      INSERT INTO skill_tags VALUES ('lib:a', 'work');";
+        one.app.db().execute_batch(preset).unwrap();
+        one.run();
+        two.run();
+        git_in(remote.path(), &["update-ref", "-d", "refs/heads/main"]);
+        if with_new_computer {
+            Computer::connected("three", &remote).run();
+        }
+        assert_eq!(one.run().pushed, ["a", "b"]);
+        assert!(two.run().pulled.is_empty());
+        for computer in [&one, &two] {
+            assert!(computer.read("a").is_some() && computer.read("b").is_some());
+            let labels = Labels::read(&computer.app).unwrap();
+            assert!(labels.presets.contains_key("Daily"));
+            assert!(labels.skills["a"].tags.contains("work"));
+        }
+    }
+}
+
+/// Uses the real library and not the simple one of these tests.
+#[test]
+fn the_real_library_follows_deletions_and_never_forgets_edits() {
+    let (remote, one, _two) = two_computers();
+    let real = Computer::connected("real", &remote);
+    let shelf = Library(&real.app);
+    assert_eq!(run_with(&real.app, &shelf).unwrap().pulled, ["a", "b"]);
+    // Whether these files hold edits is not known, so an update has to look.
+    let hash = |slug| crate::library::get(&real.app, slug).unwrap().content_hash;
+    assert_eq!(hash("a"), "");
+
+    one.write("a", "a2");
+    one.remove("b").unwrap();
+    one.run();
+    assert_eq!(run_with(&real.app, &shelf).unwrap().pulled, ["a", "b"]);
+    assert_eq!(real.read("a").as_deref(), Some("a2"));
+    let versions = crate::library::versions(&real.app, "a").unwrap();
+    assert_eq!(versions[0].reason, "restore");
+    assert!(real.read("b").is_none());
+    let trash = crate::parked::list(&real.app, crate::parked::Kind::Trash).unwrap();
+    assert_eq!(trash[0].label, "b");
+    assert!(run_with(&real.app, &shelf).unwrap().pushed.is_empty());
 }
 
 #[test]

@@ -145,7 +145,7 @@ pub struct Located {
 
 /// The id of a skill outside the library. It depends only on the real path.
 pub fn disk_id(path: &Path) -> String {
-    let real = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let real = files::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
     let hash = Sha256::digest(real.to_string_lossy().as_bytes());
     let digits: String = hash.iter().take(8).map(|byte| format!("{byte:02x}")).collect();
     format!("disk:{digits}")
@@ -160,7 +160,7 @@ pub fn library_id(slug: &str) -> String {
 /// Fails with `Conflict` when the name is taken.
 pub fn install(app: &App, from: &Path, name: Option<&str>, source: Source) -> Result<LibrarySkill> {
     let _lock = unfinished::begin(app)?;
-    let from = fs::canonicalize(from).map_err(|error| Error::io(from, error))?;
+    let from = files::canonicalize(from).map_err(|error| Error::io(from, error))?;
     require_skill_file(&from)?;
     let slug = free_slug(app, &from, name)?;
     refuse_library_inside(app, &from)?;
@@ -253,6 +253,10 @@ pub fn locate(app: &App, id: &str) -> Result<Located> {
         None => disk_id(&skill.path) == id,
     });
 
+    if let (None, Some(skill)) = (slug, &found) {
+        refuse_library_skill(app, &skill.path)?;
+    }
+
     let mut located = match (slug, found) {
         (Some(slug), found) => Located {
             id: id.to_string(),
@@ -278,6 +282,17 @@ pub fn locate(app: &App, id: &str) -> Result<Located> {
     }
     keep_each_place_once(&mut located);
     Ok(located)
+}
+
+/// A library skill also has rows. An action that takes it for a skill on disk
+/// would forget those.
+fn refuse_library_skill(app: &App, path: &Path) -> Result<()> {
+    let skills = rows::skills(app)?;
+    match skills.iter().find(|skill| real_folder(&skill.path) == path) {
+        Some(skill) => Err(Error::invalid("This skill is in the library. Use its library id.")
+            .with_details([library_id(&skill.slug)])),
+        None => Ok(()),
+    }
 }
 
 /// Copies are separate folders to the scanner, and projects may not be scanned,

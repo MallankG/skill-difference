@@ -120,7 +120,7 @@ type Roots = BTreeMap<PathBuf, Root>;
 
 /// The id of the skill folder at `path`: `disk:` and 16 hex digits.
 pub fn disk_id(path: &Path) -> String {
-    let real_path = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let real_path = files::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
     let hash = Sha256::digest(real_path.to_string_lossy().as_bytes());
     let digits: String = hash.iter().take(8).map(|byte| format!("{byte:02x}")).collect();
     format!("disk:{digits}")
@@ -300,7 +300,7 @@ impl Scanner {
 
         for path in entries {
             let name = file_name(&path);
-            if SKIPPED_FOLDERS.contains(&name.as_str()) {
+            if SKIPPED_FOLDERS.contains(&name.as_str()) || name.starts_with(files::TEMPORARY) {
                 continue;
             }
 
@@ -320,7 +320,7 @@ impl Scanner {
     }
 
     fn add_skill(&mut self, path: PathBuf, skill_file: &Path, is_link: bool, root: &Root) {
-        let real_path = fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
+        let real_path = files::canonicalize(&path).unwrap_or_else(|_| path.clone());
         let skill = self
             .skills
             .entry(real_path)

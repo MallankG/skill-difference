@@ -199,6 +199,15 @@ impl Git {
         self.run(&["update-ref", "-d", TIP]).map(drop)
     }
 
+    /// True when `new` has `old` in its history, so everything that is missing
+    /// in `new` was removed on purpose.
+    pub fn continues(&self, old: Option<&str>, new: Option<&str>) -> Result<bool> {
+        let (Some(old), Some(new)) = (old, new) else { return Ok(false) };
+        // Also fails when we do not have the old commit, which means no as well.
+        let args = ["merge-base", "--is-ancestor", old, new];
+        Ok(self.start(&args, &Extra::default())?.ok)
+    }
+
     /// Lists one folder. `place` is a commit or tree id, or `id:path`.
     pub fn list(&self, place: &str) -> Result<Vec<Entry>> {
         let output = self.run(&["ls-tree", "-z", place])?;
@@ -366,6 +375,7 @@ impl Git {
             "core.protectNTFS=true",
             "core.protectHFS=true",
             "core.quotePath=false",
+            "core.longPaths=true",
             "gc.auto=0",
             "maintenance.auto=false",
             "push.gpgSign=false",

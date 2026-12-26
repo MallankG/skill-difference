@@ -5,8 +5,8 @@
 use std::path::{Path, PathBuf};
 
 use crate::app::App;
-use crate::error::{Code, Error, Result};
-use crate::library::{self, Source};
+use crate::error::Result;
+use crate::library::{self, Confirm, Source};
 
 pub trait Shelf {
     /// The name and folder of every library skill.
@@ -28,26 +28,24 @@ impl Shelf for Library<'_> {
     }
 
     fn add(&self, slug: &str, from: &Path, source: Source) -> Result<()> {
-        library::install(self.0, from, Some(slug), source).map(drop)
+        library::install(self.0, from, Some(slug), source)?;
+        // These files may hold edits from the other computer. Without a
+        // fingerprint, the next update compares them with the source first,
+        // instead of replacing them without a question.
+        let sql = "UPDATE library SET content_hash = '' WHERE slug = ?1 AND source_url IS NOT NULL";
+        self.0.db().execute(sql, [slug])?;
+        Ok(())
     }
 
     fn replace(&self, slug: &str, from: &Path, source: Source) -> Result<()> {
-        // The old files are saved as a version, so this can be undone.
-        library::replace(self.0, slug, from, source, "update").map(drop)
+        // The old files are saved as a version, so this can be undone. Not an
+        // "update": the files may hold edits from the other computer.
+        library::replace(self.0, slug, from, source, "restore").map(drop)
     }
 
     fn remove(&self, slug: &str) -> Result<()> {
-        move_to_trash(self.0, slug)
+        // Without a confirmation this refuses when a copy was edited. The
+        // backup then reports the skill as skipped.
+        library::delete(self.0, &[library::library_id(slug)], Confirm::default()).map(drop)
     }
-}
-
-/// TODO(merge): replace the body with
-/// `library::delete(app, &[slug.to_string()], library::Confirm::default()).map(drop)`.
-/// Without a confirmation it refuses when other agents or edited copies are
-/// affected. The backup then reports the skill as skipped, which is right.
-fn move_to_trash(_app: &App, slug: &str) -> Result<()> {
-    Err(Error::new(
-        Code::Unsupported,
-        format!("\"{slug}\" was deleted on another computer. Delete it here too if you agree."),
-    ))
 }

@@ -8,6 +8,7 @@ use std::time::Duration;
 use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::error::{Code, Error, Result};
+use crate::files;
 
 /// The folder inside home that holds our own data.
 pub const DATA_FOLDER: &str = ".skill-difference";
@@ -28,7 +29,7 @@ pub struct WriteLock {
 
 impl App {
     pub fn open(home: &Path) -> Result<Self> {
-        let home = fs::canonicalize(home).map_err(|error| Error::io(home, error))?;
+        let home = files::canonicalize(home).map_err(|error| Error::io(home, error))?;
         let data = home.join(DATA_FOLDER);
         fs::create_dir_all(&data).map_err(|error| Error::io(&data, error))?;
         make_private(&data)?;

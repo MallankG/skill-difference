@@ -95,7 +95,7 @@ impl Library {
 
     /// Set when `path` is a link into the library.
     fn slug_inside(&self, path: &Path) -> Option<String> {
-        let real = path.canonicalize().ok()?;
+        let real = files::canonicalize(path).ok()?;
         let inside = real.strip_prefix(&self.folder).ok()?;
         Some(inside.components().next()?.as_os_str().to_string_lossy().into_owned())
     }
