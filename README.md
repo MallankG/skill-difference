@@ -112,6 +112,7 @@ The folders come from [Skills Manager](https://github.com/xingkongliang/skills-m
 - To count uses, the program reads the logs of your agents. It saves the skill's name, the project folder, the day and the count. It never saves text from a conversation.
 - Keys in MCP settings are shown as `••••`.
 - The network is used to search skills.sh, and to talk to the Git repositories you install from or back up to. The background job does this on a schedule, but only after you switch it on.
+- Once a day the program asks GitHub whether there is a newer version. It never installs one by itself. Set "Check for updates" to "Never" in Settings to stop this.
 
 [The security model](docs/SECURITY.md) has the details, and also says what is not protected.
 

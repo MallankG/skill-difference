@@ -24,10 +24,10 @@ This page says what Skill Difference protects, from whom, how, and where the pro
 
 | Rule | Where |
 | --- | --- |
-| Listens on `127.0.0.1` only, so other computers cannot connect | `server` |
-| Every request to the API needs a key that is random for each start | `server` |
-| The key reaches the page after the `#` in the address. Browsers never send that part to a server. The page takes it out of the address at once and keeps it for that tab only | `server`, `ui/src/api.ts` |
-| Requests with a foreign `Host` or `Origin` are refused. A `Host` check stops a trick called DNS rebinding, where another website's name suddenly leads to your computer | `server` |
+| Listens on `127.0.0.1` only, so other computers cannot connect | `src/server.rs` |
+| Every request to the API needs a key that is random for each start | `src/server.rs` |
+| The key reaches the page after the `#` in the address. Browsers never send that part to a server. The page takes it out of the address at once and keeps it for that tab only | `src/server.rs`, `ui/src/api.ts` |
+| Requests with a foreign `Host` or `Origin` are refused. A `Host` check stops a trick called DNS rebinding, where another website's name suddenly leads to your computer | `src/server.rs` |
 
 ### Your files are safe from accidents
 
@@ -66,10 +66,11 @@ This page says what Skill Difference protects, from whom, how, and where the pro
 
 ## The network
 
-There are no analytics. Skill Difference connects to other computers for what you ask for:
+There are no analytics. Skill Difference connects to these computers:
 
 - **skills.sh**, when you search or browse there
 - **the repository's server**, when you install, check for updates, update or back up
+- **api.github.com**, at most once a day, to see whether there is a newer Skill Difference. This is the only connection you did not ask for. It never installs anything, and it stops when update checks are switched off in Settings
 - **the address of your backup repository**, without signing in, to find out whether strangers can read it
 
 If you switch on the background job, it does the checks and backups you chose without asking again.
