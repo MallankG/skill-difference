@@ -1,0 +1,382 @@
+// Quick tidying: unused, duplicates, problems, and what costs most.
+
+import { useEffect, useMemo, useState } from "preact/hooks";
+import type { ComponentChildren } from "preact";
+import { adopt, canChange, deleteSkills, switchOff } from "../actions.ts";
+import { call, type DuplicateGroup, type SkillDetail, type SkillRow, type Target } from "../api.ts";
+import { diffLines, foldSame } from "../lib/diff.ts";
+import { compareSkills } from "../lib/filter.ts";
+import { ago, bytes, day, list, number } from "../lib/format.ts";
+import { Badges, problemText, skillHref } from "./skills.tsx";
+import { Button, Check, Empty, Field, Head, Loaded, Loading, Note, Path, Select, Tabs } from "../parts/basics.tsx";
+import { DiffView } from "../parts/diff-view.tsx";
+import { Marks, useCodes } from "../parts/marks.tsx";
+import { VirtualList } from "../parts/virtual.tsx";
+import { href } from "../router.ts";
+import { change, useLoad, useStore, withConfirm } from "../store.ts";
+import { t } from "../text/index.ts";
+
+const PARTS = ["unused", "duplicates", "problems", "cost"] as const;
+
+export function CleanupScreen({ part }: { part: string | undefined }) {
+  const current = PARTS.find((item) => item === part) ?? "unused";
+  const skills = useStore((state) => state.skills);
+  const [days, setDays] = useState(90);
+  const unused = useLoad(() => call("insights.unused", { days }), [days, skills]);
+  const duplicates = useLoad(() => call("insights.duplicates", {}), [skills]);
+  const problems = useMemo(() => (skills ?? []).filter((skill) => skill.problems.length > 0), [skills]);
+  const counts = {
+    unused: unused.data?.ids.length,
+    duplicates: duplicates.data?.length,
+    problems: skills ? problems.length : undefined,
+    cost: undefined,
+  };
+  return (
+    <div class="scroll page" data-scroll>
+      <Head title={t.nav.cleanup} about={t.cleanup.about} />
+      <Tabs
+        label={t.nav.cleanup}
+        value={current}
+        tabs={PARTS.map((id) => ({
+          id,
+          label: t.cleanup.parts[id],
+          href: href("cleanup", id),
+          ...(counts[id] === undefined ? {} : { count: counts[id] }),
+        }))}
+      />
+      {skills === null ? <Loading /> : (
+        <>
+          {current === "unused" && (
+            <Loaded data={unused.data} error={unused.error} retry={unused.reload}>
+              {(data) => <Unused {...data} days={days} onDays={setDays} />}
+            </Loaded>
+          )}
+          {current === "duplicates" && (
+            <Loaded data={duplicates.data} error={duplicates.error} retry={duplicates.reload}>
+              {(groups) => <Duplicates groups={groups} />}
+            </Loaded>
+          )}
+          {current === "problems" && <ProblemList skills={problems} />}
+          {current === "cost" && <Cost skills={skills} />}
+        </>
+      )}
+    </div>
+  );
+}
+
+function useRows(ids: string[]): SkillRow[] {
+  const byId = useStore((state) => state.byId);
+  return useMemo(() => ids.flatMap((id) => byId.get(id) ?? []), [ids, byId]);
+}
+
+/** A list with check boxes and the two things that tidy up. */
+function TidyList(props: { rows: SkillRow[]; value: (skill: SkillRow) => ComponentChildren; valueLabel: string }) {
+  const { rows } = props;
+  const agents = useStore((state) => state.shown);
+  const codes = useCodes();
+  const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
+  const allowed = rows.filter(canChange);
+  const ids = allowed.filter((skill) => chosen.has(skill.id)).map((skill) => skill.id);
+  const all = allowed.length > 0 && ids.length === allowed.length;
+  return (
+    <div class="tidy">
+      <div class="tidy-bar" data-sticky>
+        <Check on={all} some={ids.length > 0} label={ids.length > 0 ? t.skills.selected(ids.length) : t.skills.selectAll}
+          onChange={(on) => setChosen(new Set(on ? allowed.map((skill) => skill.id) : []))} />
+        <span class="tidy-actions">
+          <Button small icon="off" disabled={ids.length === 0} onClick={() => switchOff(ids)}>{t.skills.switchOffN(ids.length)}</Button>
+          <Button small kind="danger" icon="trash" disabled={ids.length === 0} onClick={() => deleteSkills(ids)}>{t.skills.deleteN(ids.length)}</Button>
+        </span>
+        <span class="tidy-value muted">{props.valueLabel}</span>
+      </div>
+      <VirtualList
+        items={rows}
+        height={tidyHeight}
+        render={(skill, _index, top, size) => (
+          <div key={skill.id} class="tidy-row" style={{ top: `${top}px`, height: `${size}px` }}>
+            <Check
+              on={chosen.has(skill.id)}
+              disabled={!canChange(skill)}
+              hideLabel
+              label={t.skills.select(skill.name)}
+              onChange={(on) => {
+                const next = new Set(chosen);
+                if (on) next.add(skill.id);
+                else next.delete(skill.id);
+                setChosen(next);
+              }}
+            />
+            <span class="cell-name">
+              <span class="row-title"><a href={skillHref(skill.id)}>{skill.name}</a><Badges skill={skill} /></span>
+              <span class="row-about">{skill.description ?? t.skills.noDescription}</span>
+            </span>
+            <Marks skill={skill} agents={agents.slice(0, 12)} codes={codes} />
+            <span class="tidy-value">{props.value(skill)}</span>
+          </div>
+        )}
+      />
+    </div>
+  );
+}
+
+const tidyHeight = () => 3.125;
+
+function Unused(props: { ids: string[]; unknown_ids: string[]; tracked_since: string | null; days: number; onDays: (days: number) => void }) {
+  const rows = useRows(props.ids);
+  const unknown = useRows(props.unknown_ids);
+  const sorted = useMemo(() => [...rows].sort((a, b) => a.usage.runs - b.usage.runs || a.name.localeCompare(b.name)), [rows]);
+  const tracked = props.tracked_since ? Math.floor((Date.now() - Date.parse(props.tracked_since)) / 86_400_000) : 0;
+  return (
+    <>
+      <div class="lead">
+        <Field label={t.cleanup.notUsedIn}>
+          {(id) => (
+            <Select id={id} label={t.cleanup.notUsedIn} value={String(props.days)} onChange={(value) => props.onDays(Number(value))}
+              options={[30, 60, 90, 180].map((days) => ({ value: String(days), label: t.cleanup.days(days) }))} />
+          )}
+        </Field>
+        <p class="muted">{props.tracked_since ? t.cleanup.trackedSince(day(props.tracked_since, true)) : t.cleanup.notTracked}</p>
+      </div>
+      {props.tracked_since && tracked < props.days && (
+        <Note tone="warning">{t.cleanup.shortHistory(tracked, props.days)}</Note>
+      )}
+      {sorted.length === 0
+        ? <Empty title={t.cleanup.noUnusedTitle} text={unknown.length > 0 && props.tracked_since === null ? t.cleanup.nothingKnown : t.cleanup.noUnusedText} />
+        : <TidyList rows={sorted} valueLabel={t.skills.lastUsed} value={(skill) => ago(skill.usage.last_at) || t.usage.never} />}
+      {unknown.length > 0 && (
+        <details class="unknown">
+          <summary>{t.cleanup.unknown(unknown.length)}</summary>
+          <p class="muted">{t.cleanup.unknownText}</p>
+          <ul class="chips">{unknown.map((skill) => <li key={skill.id}><a href={skillHref(skill.id)}>{skill.name}</a></li>)}</ul>
+        </details>
+      )}
+    </>
+  );
+}
+
+function ProblemList({ skills }: { skills: SkillRow[] }) {
+  const known = t.problems as Record<string, { title: string; fix: string }>;
+  if (skills.length === 0) return <Empty title={t.cleanup.noProblemsTitle} text={t.cleanup.noProblemsText} />;
+  const kinds = [...new Set(skills.flatMap((skill) => skill.problems.map((problem) => problem.kind)))];
+  return (
+    <>
+      {kinds.map((kind) => {
+        const rows = skills.filter((skill) => skill.problems.some((problem) => problem.kind === kind));
+        return (
+          <section key={kind} class="block">
+            <h2>{problemText(kind).replace(/[.。]$/, "")} <span class="count">{rows.length}</span></h2>
+            {known[kind] && <p class="muted">{known[kind].fix}</p>}
+            <ul class="lines">
+              {rows.map((skill) => (
+                <li key={skill.id}>
+                  <div>
+                    <a href={skillHref(skill.id)}><strong>{skill.name}</strong></a>
+                    <Path path={skill.path} />
+                    {skill.problems.filter((problem) => problem.kind === kind && problem.detail).map((problem) => (
+                      <code key={problem.detail} class="problem-detail">{problem.detail}</code>
+                    ))}
+                  </div>
+                  {canChange(skill) && (
+                    <span class="line-actions">
+                      {kind !== "broken_link" && <a class="button plain small" href={href("skills", skill.id, "files", "SKILL.md")}>{t.cleanup.openFile}</a>}
+                      <Button small onClick={() => deleteSkills([skill.id])}>
+                        {kind === "broken_link" ? t.cleanup.removeLink : t.common.delete}
+                      </Button>
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
+        );
+      })}
+    </>
+  );
+}
+
+function Cost({ skills }: { skills: SkillRow[] }) {
+  const agents = useStore((state) => state.shown);
+  const [agent, setAgent] = useState("");
+  const rows = useMemo(() => skills
+    .filter((skill) => !skill.off_id && (agent ? skill.agents.includes(agent) : skill.agents.length > 0))
+    .sort(compareSkills("cost")), [skills, agent]);
+  const total = rows.reduce((sum, skill) => sum + skill.cost.always, 0);
+  const most = rows[0]?.cost.always || 1;
+  const name = agents.find((item) => item.id === agent)?.name;
+  return (
+    <>
+      <div class="lead">
+        <Field label={t.filter.agent}>
+          {(id) => (
+            <Select id={id} label={t.filter.agent} value={agent} onChange={setAgent}
+              options={[{ value: "", label: t.picker.all }, ...agents.map((item) => ({ value: item.id, label: item.name }))]} />
+          )}
+        </Field>
+        <p class="muted">{name ? t.cleanup.costOne(number(total), name) : t.cleanup.costAll}</p>
+      </div>
+      {rows.length === 0 ? <Empty title={t.cleanup.noCost} /> : (
+        <TidyList rows={rows} valueLabel={t.cleanup.tokens} value={(skill) => (
+          <span class="cost-bar" title={t.skills.costFull(number(skill.cost.always), number(skill.cost.on_use))}>
+            <i style={{ width: `${(skill.cost.always / most) * 100}%` }} />
+            <b>{number(skill.cost.always)}</b>
+          </span>
+        )} />
+      )}
+    </>
+  );
+}
+
+// ---- Duplicates ----
+
+function Duplicates({ groups }: { groups: DuplicateGroup[] }) {
+  const [open, setOpen] = useState<string | null>(null);
+  if (groups.length === 0) return <Empty title={t.cleanup.noDuplicatesTitle} text={t.cleanup.noDuplicatesText} />;
+  return (
+    <>
+      <p class="muted lead-text">{t.cleanup.duplicatesAbout}</p>
+      <ul class="groups">
+        {groups.map((group) => {
+          const key = `${group.kind} ${group.ids[0]}`;
+          return (
+            <li key={key} class={open === key ? "open" : ""}>
+              <button type="button" class="group-head" aria-expanded={open === key} onClick={() => setOpen(open === key ? null : key)}>
+                <strong>{group.name}</strong>
+                <span class={`badge ${group.kind}`}>{group.kind === "identical" ? t.cleanup.identical : t.cleanup.sameName}</span>
+                <span class="muted">{t.cleanup.copies(group.ids.length)}</span>
+                <span class="group-action">{open === key ? t.common.close : t.cleanup.compare}</span>
+              </button>
+              {open === key && <Compare ids={group.ids} />}
+            </li>
+          );
+        })}
+      </ul>
+    </>
+  );
+}
+
+function Compare({ ids }: { ids: string[] }) {
+  const rows = useRows(ids);
+  const [left, setLeft] = useState(ids[0]!);
+  const [right, setRight] = useState(ids[1]!);
+  const pair = useLoad(() => Promise.all([call("skills.get", { id: left }), call("skills.get", { id: right })]), [left, right]);
+  const options = rows.map((skill, index) => ({ value: skill.id, label: `${index + 1}. ${skill.path}` }));
+  return (
+    <div class="compare">
+      {ids.length > 2 && (
+        <div class="compare-pick">
+          <Select inside label={t.cleanup.left} value={left} options={options.filter((item) => item.value !== right)} onChange={setLeft} />
+          <Select inside label={t.cleanup.right} value={right} options={options.filter((item) => item.value !== left)} onChange={setRight} />
+        </div>
+      )}
+      <Loaded data={pair.data} error={pair.error} retry={pair.reload}>
+        {([a, b]) => <Pair a={a} b={b} />}
+      </Loaded>
+    </div>
+  );
+}
+
+function Pair({ a, b }: { a: SkillDetail; b: SkillDetail }) {
+  const agents = useStore((state) => state.shown);
+  const codes = useCodes();
+  const [share, setShare] = useState(true);
+  const lines = useMemo(() => diffLines(a.document, b.document), [a, b]);
+  const same = lines?.every((line) => line.kind === "same") ?? false;
+  const files = useMemo(() => fileDifference(a, b), [a, b]);
+  const newest = [a, b].map((skill) => (skill.usage.quality === "none" ? NaN : Date.parse(skill.usage.last_at ?? "")));
+
+  const column = (skill: SkillDetail, other: SkillDetail) => (
+    <div class="compare-side">
+      <h3><a href={skillHref(skill.id)}>{skill.name}</a> <span class="badge">{t.managed[skill.managed_by]}</span></h3>
+      <Path path={skill.path} />
+      <Marks skill={skill} agents={agents} codes={codes} />
+      <dl class="facts">
+        <div><dt>{t.skills.lastUsed}</dt><dd>{skill.usage.quality === "none" ? t.usage.noData : ago(skill.usage.last_at) || t.usage.never}</dd></div>
+        <div><dt>{t.skills.runs}</dt><dd>{skill.usage.quality === "none" ? "–" : number(skill.usage.runs)}</dd></div>
+        <div><dt>{t.skills.size}</dt><dd>{t.detail.filesAndSize(skill.files, bytes(skill.bytes))}</dd></div>
+      </dl>
+      <Button kind="main" disabled={!canChange(other) || (share && missing(skill, other).length > 0 && !canChange(skill))}
+        title={canChange(other) ? undefined : t.detail.pluginText} onClick={() => keepOne(skill, other, share)}>
+        {t.cleanup.keepThis}
+      </Button>
+      {share && missing(skill, other).length > 0 && <p class="keep-adds">{t.cleanup.alsoAdds(list(missingNames(skill, other)))}</p>}
+    </div>
+  );
+
+  const missingNames = (skill: SkillDetail, other: SkillDetail) =>
+    missing(skill, other).map((id) => agents.find((agent) => agent.id === id)?.name ?? id);
+  const gaps = missing(a, b).length + missing(b, a).length > 0;
+  return (
+    <>
+      <div class="compare-sides">
+        {column(a, b)}
+        <span class={`compare-sign ${same && files.length === 0 ? "equal" : ""}`} aria-hidden="true">{same && files.length === 0 ? "=" : "≠"}</span>
+        {column(b, a)}
+      </div>
+      {gaps && <Check on={share} label={t.cleanup.shareKept} onChange={setShare} />}
+      {newest.every((time) => !Number.isNaN(time)) && newest[0] !== newest[1] && (
+        <p class="muted">{t.cleanup.usedLater(((newest[0]! > newest[1]!) ? a : b).path)}</p>
+      )}
+      <h4>{t.cleanup.instructions}</h4>
+      {lines === null ? <p class="muted">{t.cleanup.tooDifferent}</p> : same ? <p>{t.cleanup.sameText}</p> : <DiffView lines={foldSame(lines)} />}
+      <h4>{t.cleanup.otherFiles}</h4>
+      {files.length === 0 ? <p>{t.cleanup.sameFiles}</p> : (
+        <ul class="details">{files.map((file) => <li key={file.path}><span class="path">{file.path}</span> {t.cleanup.fileStates[file.state]}</li>)}</ul>
+      )}
+    </>
+  );
+}
+
+function fileDifference(a: SkillDetail, b: SkillDetail) {
+  const left = new Map(a.file_list.map((file) => [file.path, file.bytes]));
+  const right = new Map(b.file_list.map((file) => [file.path, file.bytes]));
+  const found: { path: string; state: "left" | "right" | "size" }[] = [];
+  for (const [path, size] of left) {
+    if (!right.has(path)) found.push({ path, state: "left" });
+    else if (right.get(path) !== size) found.push({ path, state: "size" });
+  }
+  for (const path of right.keys()) if (!left.has(path)) found.push({ path, state: "right" });
+  return found.sort((x, y) => x.path.localeCompare(y.path));
+}
+
+/** Agents that would lose the skill when `other` goes. */
+function missing(keep: SkillRow, other: SkillRow): string[] {
+  return other.agents.filter((agent) => !keep.agents.includes(agent));
+}
+
+function keepOne(keep: SkillDetail, other: SkillDetail, share: boolean) {
+  return change(async () => {
+    const targets: Target[] = share ? missing(keep, other).map((agent_id) => ({ agent_id })) : [];
+    // The other one goes first: both may need the same folder name.
+    const gone = await withConfirm(t.skills.deleteN(1), (confirm) => call("skills.delete", { ids: [other.id], ...confirm }));
+    if (!gone) return null;
+    let kept = keep.id;
+    let shared = false;
+    try {
+      if (targets.length > 0) {
+        if (keep.managed_by === "disk") kept = await adopt(keep.id);
+        await call("skills.deploy", { ids: [kept], targets });
+        shared = true;
+      }
+    } catch (error) {
+      await call("trash.restore", { id: gone.undo_id });
+      throw error;
+    }
+    return {
+      text: t.cleanup.kept(keep.name),
+      undo: async () => {
+        // Undo in the opposite order, so the old place is free again.
+        if (shared) await call("skills.undeploy", { ids: [kept], targets });
+        await call("trash.restore", { id: gone.undo_id });
+      },
+    };
+  }, ["skills", "unused"]);
+}
+
+export function useReloadAfterUndo(again: () => unknown) {
+  useEffect(() => {
+    const listener = () => void again();
+    document.addEventListener("skill-difference-changed", listener);
+    return () => document.removeEventListener("skill-difference-changed", listener);
+  }, [again]);
+}
+

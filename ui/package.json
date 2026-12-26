@@ -1,0 +1,25 @@
+{
+  "name": "skill-difference-page",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "check": "tsc --noEmit",
+    "test": "node --test \"test/*.test.ts\"",
+    "dev": "node build.mjs --watch",
+    "mock": "node mock/server.mjs",
+    "e2e": "node e2e/run.mjs"
+  },
+  "dependencies": {
+    "preact": "11.3.0"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "esbuild": "0.28.2",
+    "playwright-core": "1.66.1",
+    "typescript": "7.1.2"
+  }
+}
