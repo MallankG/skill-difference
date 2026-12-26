@@ -14,7 +14,7 @@ The scan has four steps, one per file:
 4. `src/main.rs` reads your command and prints the result.
 
 The first three form a **library**: code other programs can use. `main.rs` is a
-small program on top. The web page will later use the same library.
+small program on top. The web page uses the same library, so both always agree.
 
 ## 1. Struct: a group of named values
 
@@ -22,6 +22,7 @@ A **struct** describes what one thing is made of. This is a shorter version of
 `Skill` in `src/scan.rs`:
 
 ```rust
+// Simplified
 pub struct Skill {
     pub name: String,
     pub description: Option<String>,
@@ -54,9 +55,11 @@ runs if the name is missing.
 
 ## 3. Enum: one choice from a fixed list
 
-A skill's problem is always one of a few kinds, so `Problem` is an **enum**:
+A skill's problem is always one of a few kinds, so `Problem` in
+`src/metadata.rs` is an **enum**. It has six choices, and these are three of them:
 
 ```rust
+// Simplified
 pub enum Problem {
     BrokenLink,
     Unreadable(String),
@@ -69,9 +72,10 @@ too, with the choices `Some` and `None`.
 
 ## 4. Match: handle every choice
 
-`describe` in `src/main.rs` turns each problem into a sentence:
+The command line turns each problem into a sentence for the reader:
 
 ```rust
+// Simplified
 match problem {
     Problem::BrokenLink => "The link points to a folder that no longer exists".into(),
     Problem::Unreadable(reason) => format!("Could not read SKILL.md: {reason}"),
@@ -88,6 +92,7 @@ Reading a folder can fail. It may not exist, or you may not have permission.
 Rust returns a `Result`: `Ok` with the value, or `Err` with the reason.
 
 ```rust
+// Simplified
 let entries = match sorted_entries(folder) {
     Ok(entries) => entries,
     Err(error) if error.kind() == io::ErrorKind::NotFound => return,
@@ -129,8 +134,9 @@ leads straight to a skill, and never searches deeper through one.
 
 ## See it yourself
 
-- Run `cargo run -- scan` to scan your computer. It changes nothing.
-- Run `cargo test` to run the 17 tests. `tests/scan.rs` builds small pretend home
-  folders, scans them and checks the results.
+- Run `cargo run -- list` to scan your computer and list your skills. It changes
+  none of them.
+- Run `cargo test --test scan` to run the 16 tests of the scanner. They build small
+  pretend home folders, scan them and check the results.
 
-**Next lesson:** splitting code into modules, and commands with options.
+**Next lesson:** [splitting code into modules, and commands with options](02-modules-and-commands.md).

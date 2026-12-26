@@ -1,0 +1,177 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    name: Check the version
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compare the tag with Cargo.toml
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="$(cargo metadata --format-version 1 --no-deps --locked | jq -r '.packages[] | select(.name == "skill-difference") | .version')"
+          if [ "$TAG" != "v$version" ]; then
+            echo "::error::The tag is $TAG, but Cargo.toml says $version."
+            exit 1
+          fi
+      - name: Take the notes from CHANGELOG.md
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          mkdir notes
+          awk -v start="## [${TAG#v}]" '
+            index($0, start) == 1 { inside = 1; next }
+            inside && (/^## / || /^\[[^]]+\]: /) { exit }
+            inside { print }
+          ' CHANGELOG.md > notes/NOTES.md
+          if ! grep -q '[^[:space:]]' notes/NOTES.md; then
+            echo "::error::CHANGELOG.md has no text for ${TAG#v}."
+            exit 1
+          fi
+      - name: Collect the licences of all crates
+        run: python3 scripts/third_party_licenses.py > notes/THIRD_PARTY_LICENSES.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: notes
+          path: notes/
+          if-no-files-found: error
+          retention-days: 5
+
+  test:
+    name: Test
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    name: Build (${{ matrix.target }})
+    needs: [check, test]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      matrix:
+        # Each build runs on its own kind of processor, so it can be tried out.
+        include:
+          - { target: x86_64-apple-darwin, os: macos-15-intel }
+          - { target: aarch64-apple-darwin, os: macos-latest }
+          - { target: x86_64-unknown-linux-musl, os: ubuntu-24.04 }
+          - { target: aarch64-unknown-linux-musl, os: ubuntu-24.04-arm }
+          - { target: x86_64-pc-windows-msvc, os: windows-latest }
+    defaults:
+      run:
+        shell: bash
+    env:
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal --target "$TARGET"
+          rustup default stable
+      - name: Install the C compiler for musl
+        if: contains(matrix.target, 'musl')
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes musl-tools
+          # SQLite is written in C and becomes part of the program.
+          echo "CC_${TARGET//-/_}=musl-gcc" >> "$GITHUB_ENV"
+      # No cache here: a release is built from its own source and nothing else.
+      - name: Build
+        run: cargo build --release --locked --target "$TARGET"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: notes
+          path: notes
+      - name: Pack
+        run: |
+          folder="skill-difference-$TARGET"
+          ending=""
+          if [ "$RUNNER_OS" = Windows ]; then ending=".exe"; fi
+          mkdir "$folder" packed
+          cp "target/$TARGET/release/skill-difference$ending" "$folder/"
+          cp LICENSE README.md THIRD_PARTY.md notes/THIRD_PARTY_LICENSES.txt "$folder/"
+          if [ "$RUNNER_OS" = Windows ]; then
+            7z a -tzip "packed/$folder.zip" "$folder"
+          else
+            tar -czf "packed/$folder.tar.gz" "$folder"
+          fi
+          rm -r "$folder"
+      - name: Unpack it again and run it
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          mkdir try
+          if [ "$RUNNER_OS" = Windows ]; then
+            7z x -otry packed/*.zip
+          else
+            tar -xzf packed/*.tar.gz -C try
+          fi
+          answer="$("try/skill-difference-$TARGET/skill-difference" --version | tr -d '\r')"
+          echo "$answer"
+          [ "$answer" = "skill-difference ${TAG#v}" ]
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: build-${{ matrix.target }}
+          path: packed/*
+          if-no-files-found: error
+          retention-days: 5
+          compression-level: 0
+
+  # Runs only when every job above worked, so a release is never incomplete.
+  publish:
+    name: Publish
+    needs: [check, test, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # makes the release
+      id-token: write # proves who made the attestation
+      attestations: write # saves the attestation
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: notes
+          path: notes
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: build-*
+          path: files
+          merge-multiple: true
+      - name: Write SHA256SUMS
+        working-directory: files
+        run: |
+          [ "$(find . -type f | wc -l)" -eq 5 ]
+          sha256sum skill-difference-* > SHA256SUMS
+          cat SHA256SUMS
+      # Records which source and which workflow run made these files.
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: files/*
+      - name: Make the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          options=()
+          # A version such as 1.0.0-beta.1 must not become the latest one.
+          if [[ "$TAG" == *-* ]]; then options+=(--prerelease); fi
+          gh release create "$TAG" files/* --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "Skill Difference ${TAG#v}" --notes-file notes/NOTES.md "${options[@]}"
