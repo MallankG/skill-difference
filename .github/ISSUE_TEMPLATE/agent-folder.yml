@@ -1,0 +1,39 @@
+name: Wrong agent folder
+description: An agent is missing, is not found, or its skills folder is wrong
+labels: [agents]
+body:
+  - type: markdown
+    attributes:
+      value: You can change the folder for yourself on the Agents page. This form helps to correct it for everyone.
+  - type: input
+    id: agent
+    attributes:
+      label: Which agent, and which version of it?
+    validations:
+      required: true
+  - type: input
+    id: folder
+    attributes:
+      label: Which folder does it really read?
+      placeholder: ~/.new-agent/skills
+    validations:
+      required: true
+  - type: input
+    id: project
+    attributes:
+      label: Which folder does it read inside a project?
+      placeholder: .new-agent/skills
+  - type: textarea
+    id: proof
+    attributes:
+      label: How do you know?
+      description: A link to the agent's own documentation is best. If there is none, say what you tried.
+    validations:
+      required: true
+  - type: dropdown
+    id: system
+    attributes:
+      label: Your system
+      options: [macOS, Windows, Linux]
+    validations:
+      required: true

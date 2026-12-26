@@ -1,0 +1,49 @@
+name: Something is wrong
+description: Report a mistake in Skill Difference
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This report is public. Please remove private paths, names and keys.
+        For a security problem, use [a private report](https://github.com/MallankG/skill-difference/security/advisories/new) instead.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: Also say what you expected. If there was an error message, copy its text.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we make it happen again?
+      placeholder: |
+        1. Open the page
+        2. Choose ...
+    validations:
+      required: true
+  - type: dropdown
+    id: files
+    attributes:
+      label: Were files lost or changed that should not have been?
+      options:
+        - "No"
+        - "Yes"
+        - "I am not sure"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The answer of `skill-difference --version`
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System
+      placeholder: macOS 26, Windows 11 or Ubuntu 24.04. For problems with the page, also the browser
+    validations:
+      required: true

@@ -1,0 +1,4 @@
+# The same line endings everywhere. The page in ui/dist is built into the
+# program, so its bytes must not depend on the system.
+* text=auto eol=lf
+*.png binary
