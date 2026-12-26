@@ -11,9 +11,10 @@ use std::path::{Path, PathBuf};
 
 use rusqlite::params;
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 
 use crate::agents;
-use crate::app::{App, random_id};
+use crate::app::App;
 use crate::error::{Error, Result};
 use crate::files;
 use crate::organize::{clean_name, new_order};
@@ -88,13 +89,20 @@ pub fn add(app: &App, path: &Path, kind: Kind, name: Option<&str>) -> Result<Str
         None => folder_name(&path),
     };
 
-    let id = random_id();
+    let id = id_of(&path)?;
     app.db().execute(
         "INSERT INTO projects (id, name, path, kind, position)
          VALUES (?1, ?2, ?3, ?4, (SELECT COALESCE(MAX(position) + 1, 0) FROM projects))",
         params![id, name, text(&path)?, kind.as_str()],
     )?;
     Ok(id)
+}
+
+/// The same folder always gets the same id, so a project that is added again
+/// finds the links we put there before.
+fn id_of(path: &Path) -> Result<String> {
+    let hash = Sha256::digest(text(path)?);
+    Ok(hash.iter().take(8).map(|byte| format!("{byte:02x}")).collect())
 }
 
 /// Finds folders below `folder` that hold skills for any agent and are not in
@@ -117,6 +125,9 @@ pub fn find(app: &App, folder: &Path) -> Result<Vec<PathBuf>> {
 }
 
 /// Forgets a project. Its folder and every skill in it stay.
+///
+/// The rows about links stay too. Deleting a library skill later must still
+/// find its links, or it would leave broken ones behind.
 pub fn remove(app: &App, id: &str) -> Result<()> {
     // Deploying takes the same lock, so it cannot add rows for this project
     // while it is being forgotten.
@@ -124,7 +135,7 @@ pub fn remove(app: &App, id: &str) -> Result<()> {
     find_saved(app, id)?;
     let mut db = app.db();
     let saving = db.transaction()?;
-    saving.execute("DELETE FROM deployments WHERE project_id = ?1", [id])?;
+    saving.execute("DELETE FROM deployments WHERE project_id = ?1 AND mode <> 'link'", [id])?;
     saving.execute("DELETE FROM projects WHERE id = ?1", [id])?;
     saving.commit()?;
     Ok(())
@@ -188,7 +199,7 @@ fn find_saved(app: &App, id: &str) -> Result<Project> {
 /// The real path of a folder the person typed or chose.
 fn existing_folder(app: &App, path: &Path) -> Result<PathBuf> {
     let path = agents::expand(&app.home, text(path)?);
-    let real = path.canonicalize().map_err(|error| Error::io(&path, error))?;
+    let real = files::canonicalize(&path).map_err(|error| Error::io(&path, error))?;
     if !real.is_dir() {
         return Err(Error::invalid(format!("{} is not a folder.", path.display())));
     }

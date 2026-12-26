@@ -28,12 +28,19 @@ impl Shelf for Library<'_> {
     }
 
     fn add(&self, slug: &str, from: &Path, source: Source) -> Result<()> {
-        library::install(self.0, from, Some(slug), source).map(drop)
+        library::install(self.0, from, Some(slug), source)?;
+        // These files may hold edits from the other computer. Without a
+        // fingerprint, the next update compares them with the source first,
+        // instead of replacing them without a question.
+        let sql = "UPDATE library SET content_hash = '' WHERE slug = ?1 AND source_url IS NOT NULL";
+        self.0.db().execute(sql, [slug])?;
+        Ok(())
     }
 
     fn replace(&self, slug: &str, from: &Path, source: Source) -> Result<()> {
-        // The old files are saved as a version, so this can be undone.
-        library::replace(self.0, slug, from, source, "update").map(drop)
+        // The old files are saved as a version, so this can be undone. Not an
+        // "update": the files may hold edits from the other computer.
+        library::replace(self.0, slug, from, source, "restore").map(drop)
     }
 
     fn remove(&self, slug: &str) -> Result<()> {

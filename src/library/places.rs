@@ -134,7 +134,7 @@ pub fn leads_to(path: &Path, target: &Path) -> bool {
     if !files::is_link(path) {
         return false;
     }
-    match (fs::canonicalize(path), fs::canonicalize(target)) {
+    match (files::canonicalize(path), files::canonicalize(target)) {
         (Ok(found), Ok(wanted)) => found == wanted,
         _ => files::link_target(path).is_ok_and(|found| found == target),
     }
@@ -142,16 +142,33 @@ pub fn leads_to(path: &Path, target: &Path) -> bool {
 
 /// Follows links as far as the folder exists.
 pub fn real_folder(path: &Path) -> PathBuf {
-    fs::canonicalize(path).unwrap_or_else(|_| real_place(path))
+    files::canonicalize(path).unwrap_or_else(|_| real_place(path))
 }
 
 /// Follows links in the parent folders, but not in the last part. Two paths
 /// with the same real place are the same file, folder or link.
 pub fn real_place(path: &Path) -> PathBuf {
-    match (path.parent(), path.file_name()) {
-        (Some(parent), Some(name)) => real_folder(parent).join(name),
-        _ => path.to_path_buf(),
+    let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else {
+        return path.to_path_buf();
+    };
+    let parent = real_folder(parent);
+    let place = parent.join(name);
+    if !files::occupied(&place) {
+        return place;
     }
+    // On macOS and Windows, `pdf` also opens a folder called `PDF`.
+    let entries = files::all_entries(&parent).unwrap_or_default();
+    as_written(&entries, &place).cloned().unwrap_or(place)
+}
+
+/// The entry that `place` opens: the same name, or else the same name with
+/// other upper and lower case.
+fn as_written<'a>(entries: &'a [PathBuf], place: &Path) -> Option<&'a PathBuf> {
+    let lower = |path: &Path| path.to_string_lossy().to_lowercase();
+    entries
+        .iter()
+        .find(|entry| *entry == place)
+        .or_else(|| entries.iter().find(|entry| lower(entry) == lower(place)))
 }
 
 /// Something we just made, with enough detail to take it back.
@@ -226,4 +243,19 @@ pub fn library_folder(app: &App, slug: &str) -> Result<PathBuf> {
     }
     Err(Error::not_found(format!("The library files of {slug} are missing."))
         .with_details([folder.display().to_string()]))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_name_in_other_letters_is_the_same_place_only_without_an_exact_one() {
+        let entries = ["/s/PDF", "/s/word"].map(PathBuf::from);
+        let found = |path: &str| as_written(&entries, Path::new(path));
+        assert_eq!(found("/s/pdf"), Some(&entries[0]));
+        assert_eq!(found("/s/other"), None);
+        let entries = ["/s/PDF", "/s/pdf"].map(PathBuf::from);
+        assert_eq!(as_written(&entries, Path::new("/s/pdf")), Some(&entries[1]));
+    }
 }

@@ -32,6 +32,13 @@ fn row(app: &App, id: &str) -> AgentRow {
 
 fn add_deployment(app: &App, slug: &str, agent: &str, project: &str) {
     let db = app.db();
+    if !project.is_empty() {
+        db.execute(
+            "INSERT INTO projects (id, name, path, kind, position) VALUES (?1, 'x', '/x', 'project', 0)",
+            [project],
+        )
+        .unwrap();
+    }
     db.execute(
         "INSERT OR IGNORE INTO library (slug, content_hash, source_kind, created_at, updated_at)
          VALUES (?1, 'h', 'local', '', '')",

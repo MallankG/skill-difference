@@ -73,5 +73,5 @@ fn recover(app: &App) -> Result<()> {
 /// happens in one step.
 pub fn beside(path: &Path, what: &str) -> PathBuf {
     let name = path.file_name().unwrap_or_default().to_string_lossy();
-    path.with_file_name(format!("{}{what}-{name}", files::STAGING))
+    path.with_file_name(format!("{}{what}-{name}", files::TEMPORARY))
 }

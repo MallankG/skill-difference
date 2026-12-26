@@ -582,9 +582,9 @@ pub(crate) fn find_skills_in_names(names: &[String]) -> Vec<RepoSkill> {
 /// `SKILL.md` or `skill.md`. A link is accepted only when it stays inside, or
 /// else a skill could make us read and show a private file.
 pub(crate) fn skill_file(folder: &Path) -> Option<PathBuf> {
-    let real_folder = fs::canonicalize(folder).ok()?;
+    let real_folder = files::canonicalize(folder).ok()?;
     ["SKILL.md", "skill.md"].into_iter().map(|name| folder.join(name)).find(|path| {
-        fs::canonicalize(path).is_ok_and(|real| real.is_file() && real.starts_with(&real_folder))
+        files::canonicalize(path).is_ok_and(|real| real.is_file() && real.starts_with(&real_folder))
     })
 }
 

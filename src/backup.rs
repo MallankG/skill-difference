@@ -104,6 +104,8 @@ struct State {
     /// The content both sides had, for each skill.
     synced: BTreeMap<String, Synced>,
     labels: Labels,
+    /// The repository's newest commit after the last backup.
+    commit: Option<String>,
     /// Waiting for the person. The value is the tree id in the repository, or
     /// `None` when the skill was deleted there.
     conflicts: BTreeMap<String, Option<String>>,
@@ -259,13 +261,19 @@ fn run_locked(app: &App, shelf: &dyn Shelf) -> Result<Report> {
     let connection = connection(app)?;
     let git = Git::open(app)?;
     git.remove_leftovers()?;
-    let state = read_state(app)?;
+    let mut state = read_state(app)?;
     let device = device(app)?;
 
     let mut theirs = read_backup(&git, git.fetch(&connection.url, &connection.branch)?)?;
     let mine = read_library(app, shelf, &git, &theirs)?;
     let mut attempt = 1;
     let (actions, merged) = loop {
+        if !git.continues(state.commit.as_deref(), theirs.commit.as_deref())? {
+            // The repository was emptied or made again. What is missing there
+            // was not deleted by anyone, so we forget what we knew and join
+            // both sides.
+            state = State::default();
+        }
         let base = state.synced.iter().map(|(slug, synced)| (slug.clone(), synced.tree.clone()));
         let skipped = mine.skipped.iter().map(|skipped| skipped.slug.clone()).collect();
         let actions = plan(&base.collect(), &mine.skills, &theirs.skills, &skipped);
@@ -279,7 +287,10 @@ fn run_locked(app: &App, shelf: &dyn Shelf) -> Result<Report> {
             address::refuse_public(app, &connection.url)?;
         }
         match git.push(&connection.url, &connection.branch, &commit)? {
-            Pushed::Done => break (actions, merged),
+            Pushed::Done => {
+                theirs.commit = Some(commit);
+                break (actions, merged);
+            }
             Pushed::Rejected if attempt < ATTEMPTS => attempt += 1,
             Pushed::Rejected => {
                 return Err(Error::new(
@@ -346,6 +357,7 @@ fn bring_here(
         merged.apply(app)?;
         state.labels = Labels::read(app)?;
     }
+    state.commit = theirs.commit.clone();
     write_state(app, &state)?;
     Ok(report)
 }

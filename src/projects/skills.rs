@@ -95,7 +95,7 @@ impl Library {
 
     /// Set when `path` is a link into the library.
     fn slug_inside(&self, path: &Path) -> Option<String> {
-        let real = path.canonicalize().ok()?;
+        let real = files::canonicalize(path).ok()?;
         let inside = real.strip_prefix(&self.folder).ok()?;
         Some(inside.components().next()?.as_os_str().to_string_lossy().into_owned())
     }
@@ -165,7 +165,7 @@ fn skills_in(folder: &Path, look_deeper: bool) -> Vec<PathBuf> {
     let mut skills = Vec::new();
     // Most projects have only a few of the folders, so a missing one is normal.
     for path in files::entries(folder).unwrap_or_default() {
-        if folder_name(&path).starts_with(files::STAGING) {
+        if folder_name(&path).starts_with(files::TEMPORARY) {
             continue;
         }
         if skill_file(&path).is_some() {

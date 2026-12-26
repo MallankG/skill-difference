@@ -135,7 +135,7 @@ pub fn read(app: &App) -> Result<Catalog> {
 /// A library skill, with the places that link to it.
 fn library_entry(library: &LibrarySkill, found: &mut HashMap<PathBuf, Skill>) -> Entry {
     // The scan names a skill after the end of its links.
-    let real = std::fs::canonicalize(&library.path).unwrap_or_else(|_| library.path.clone());
+    let real = crate::files::canonicalize(&library.path).unwrap_or_else(|_| library.path.clone());
     let mut skill = found.remove(&real).unwrap_or_else(|| scan::read_folder(&library.path));
     skill.id = library::library_id(&library.slug);
     skill.path = library.path.clone();
@@ -158,7 +158,7 @@ fn add_copies(
         if files::is_link(&row.path) {
             continue;
         }
-        let Ok(real) = std::fs::canonicalize(&row.path) else { continue };
+        let Ok(real) = crate::files::canonicalize(&row.path) else { continue };
         let (Some(at), Some(copy)) = (position.get(row.slug.as_str()), found.remove(&real)) else {
             continue;
         };

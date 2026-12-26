@@ -77,6 +77,10 @@ jobs:
         run: npm run e2e
         env:
           CHROME: /usr/bin/google-chrome
+      - name: Use the page with the real program
+        run: cargo build --locked --manifest-path ../Cargo.toml && npm run e2e:real
+        env:
+          CHROME: /usr/bin/google-chrome
 
   scripts:
     name: Install script

@@ -252,10 +252,11 @@ fn park_all(app: &App, kind: Kind, action: &str, removals: Vec<Removal>) -> Resu
 /// exists and the same undo works again.
 fn put_back(app: &App, parked_id: &str) -> Result<Parked> {
     let parked = parked::get(app, parked_id)?;
-    let Some(skills) = parked.extra.get("skills") else {
-        return Err(Error::invalid("This item is not a skill."));
+    // A project's old copy has no rows of its own.
+    let saved: Vec<SavedSkill> = match parked.extra.get("skills") {
+        Some(skills) => serde_json::from_value(skills.clone())?,
+        None => Vec::new(),
     };
-    let saved: Vec<SavedSkill> = serde_json::from_value(skills.clone())?;
     parked::check_free(app, &parked)?;
     refuse_dead_links(app, &parked, &saved)?;
 

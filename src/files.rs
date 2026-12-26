@@ -11,8 +11,19 @@ use crate::error::{Error, Result};
 /// Files that systems add by themselves. They are not part of a skill.
 const IGNORED: [&str; 3] = [".DS_Store", "Thumbs.db", ".git"];
 
-/// Our own unfinished folders start with this. They are never skills.
-pub const STAGING: &str = ".skill-difference-";
+/// The start of every hidden name we use next to a person's files.
+pub const TEMPORARY: &str = ".skill-difference-";
+
+/// A slug is a file name, and most disks allow 255 bytes for one. This leaves
+/// room for the hidden names next to it. Japanese letters need 3 bytes each.
+const MAX_SLUG_BYTES: usize = 200;
+
+/// The real path, after following every link. Like `fs::canonicalize`, but
+/// without the `\\?\` that Windows puts in front: other programs cannot read
+/// such a path in a link, and it is not equal to the same path without it.
+pub fn canonicalize(path: &Path) -> io::Result<PathBuf> {
+    dunce::canonicalize(path)
+}
 
 /// True when something is at `path`, including a broken link.
 pub fn occupied(path: &Path) -> bool {
@@ -31,9 +42,9 @@ pub fn is_link(path: &Path) -> bool {
 pub fn link_target(path: &Path) -> io::Result<PathBuf> {
     #[cfg(windows)]
     if junction::exists(path).unwrap_or(false) {
-        return junction::get_target(path);
+        return junction::get_target(path).map(|target| dunce::simplified(&target).to_path_buf());
     }
-    fs::read_link(path)
+    fs::read_link(path).map(|target| dunce::simplified(&target).to_path_buf())
 }
 
 /// Makes `link` lead to the folder `target`.
@@ -44,8 +55,20 @@ pub fn link_folder(target: &Path, link: &Path) -> Result<()> {
     // Windows allows links only in developer mode, but junctions always work.
     #[cfg(windows)]
     let made =
-        std::os::windows::fs::symlink_dir(target, link).or_else(|_| junction::create(target, link));
+        std::os::windows::fs::symlink_dir(target, link).or_else(|_| create_junction(target, link));
     made.map_err(|error| Error::io(link, error))
+}
+
+/// A junction starts as an empty folder. When the second step fails, as it does
+/// for a target on another computer, that folder must not stay in the way.
+#[cfg(windows)]
+fn create_junction(target: &Path, link: &Path) -> io::Result<()> {
+    let was_there = occupied(link);
+    let made = junction::create(target, link);
+    if made.is_err() && !was_there {
+        let _ = fs::remove_dir(link);
+    }
+    made
 }
 
 /// Removes a link and never what it leads to. Fails on anything else.
@@ -75,8 +98,14 @@ pub fn copy_folder(from: &Path, to: &Path) -> Result<()> {
 fn copy_at_once(from: &Path, to: &Path, everything: bool) -> Result<()> {
     refuse_occupied(to)?;
     let parent = create_parent(to)?;
+    let real = |path: &Path| canonicalize(path).map_err(|error| Error::io(path, error));
+    if real(parent)?.starts_with(real(from)?) {
+        // The copy would contain itself, again and again, until the disk is full.
+        return Err(Error::invalid("A folder cannot be copied into itself.")
+            .with_details([from.display().to_string()]));
+    }
     let temporary = tempfile::Builder::new()
-        .prefix(STAGING)
+        .prefix(TEMPORARY)
         .tempdir_in(parent)
         .map_err(|error| Error::io(parent, error))?;
     let staged = temporary.path().join("copy");
@@ -98,6 +127,11 @@ fn copy_into(root: &Path, from: &Path, to: &Path, everything: bool) -> Result<()
             fs::copy(&path, &target).map_err(|error| Error::io(&path, error))?;
         }
         // Sockets, pipes and devices are not part of a skill.
+    }
+    // A private folder must not come back open to everyone.
+    let old = fs::metadata(from).map_err(|error| Error::io(from, error))?.permissions();
+    if everything && !old.readonly() {
+        fs::set_permissions(to, old).map_err(|error| Error::io(to, error))?;
     }
     Ok(())
 }
@@ -194,7 +228,7 @@ fn remove_moved(from: &Path, copy: &Path) -> Result<()> {
     }
     let parent = create_parent(from)?;
     let doomed = tempfile::Builder::new()
-        .prefix(STAGING)
+        .prefix(TEMPORARY)
         .tempdir_in(parent)
         .map_err(|error| Error::io(parent, error))?;
     // Dropping `doomed` at the end deletes it with everything inside.
@@ -205,7 +239,7 @@ fn remove_moved(from: &Path, copy: &Path) -> Result<()> {
 /// old permissions, and follows a link to the file it leads to.
 pub fn write_file(path: &Path, content: &[u8]) -> Result<()> {
     let real = if occupied(path) {
-        fs::canonicalize(path).map_err(|error| Error::io(path, error))?
+        canonicalize(path).map_err(|error| Error::io(path, error))?
     } else {
         path.to_path_buf()
     };
@@ -263,11 +297,19 @@ fn hash_into(folder: &Path, prefix: &str, hasher: &mut Sha256) -> Result<()> {
 /// The entries of a folder in a fixed order, without system files.
 pub fn entries(folder: &Path) -> Result<Vec<PathBuf>> {
     let mut paths = all_entries(folder)?;
-    paths.retain(|path| !IGNORED.iter().any(|name| path.file_name() == Some(name.as_ref())));
+    paths.retain(|path| !is_ignored(path));
     Ok(paths)
 }
 
-fn all_entries(folder: &Path) -> Result<Vec<PathBuf>> {
+/// Upper case does not count: macOS and Windows would open `.GIT` as `.git`,
+/// and a strange `.git` folder can make Git run commands.
+fn is_ignored(path: &Path) -> bool {
+    let name = path.file_name().unwrap_or_default();
+    IGNORED.iter().any(|ignored| name.eq_ignore_ascii_case(ignored))
+}
+
+/// Every entry of a folder in a fixed order, also system files and `.git`.
+pub fn all_entries(folder: &Path) -> Result<Vec<PathBuf>> {
     let mut paths = Vec::new();
     for entry in fs::read_dir(folder).map_err(|error| Error::io(folder, error))? {
         paths.push(entry.map_err(|error| Error::io(folder, error))?.path());
@@ -286,7 +328,8 @@ pub fn slug(text: &str) -> Option<String> {
             slug.push('-');
         }
     }
-    let slug: String = slug.trim_matches(['-', '.']).chars().take(80).collect();
+    let mut slug: String = slug.trim_matches(['-', '.']).chars().take(80).collect();
+    slug.truncate(slug.floor_char_boundary(MAX_SLUG_BYTES));
     let slug = slug.trim_end_matches(['-', '.']).to_string();
     // Windows cannot use these names, whatever their ending.
     let stem = slug.split('.').next().unwrap_or_default();
@@ -370,6 +413,32 @@ mod tests {
         assert_eq!(slug("CON").as_deref(), Some("skill-con"));
         assert_eq!(slug("..."), None);
         assert_eq!(slug("日本語").as_deref(), Some("日本語"));
+    }
+
+    #[test]
+    fn long_names_leave_room_for_our_own() {
+        let long = slug(&"語".repeat(100)).unwrap();
+        assert!(long.len() <= MAX_SLUG_BYTES && long.chars().count() > 60);
+        assert_eq!(slug(&long), Some(long));
+    }
+
+    #[test]
+    fn a_folder_is_never_copied_into_itself() {
+        let folder = tempfile::tempdir().unwrap();
+        let skill = sample(folder.path());
+        let error = copy_folder(&skill, &skill.join("scripts/copy")).unwrap_err();
+        assert_eq!(error.code, Code::Invalid);
+        assert_eq!(fs::read_dir(skill.join("scripts")).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn a_hidden_git_folder_is_left_out_however_it_is_written() {
+        let folder = tempfile::tempdir().unwrap();
+        let skill = sample(folder.path());
+        fs::create_dir(skill.join(".GIT")).unwrap();
+        fs::write(skill.join(".GIT/config"), "[core]\nfsmonitor = evil").unwrap();
+        copy_folder(&skill, &folder.path().join("copy")).unwrap();
+        assert!(!folder.path().join("copy/.GIT").exists());
     }
 
     #[cfg(unix)]

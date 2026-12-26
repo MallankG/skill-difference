@@ -217,13 +217,14 @@ fn check_local(app: &App, skill: &LibrarySkill) -> Result<State> {
 }
 
 /// For a skill from a folder, `revision` is the fingerprint the folder had. It
-/// stays the same when the library copy is edited.
+/// stays the same when the library copy is edited. The library can also have the
+/// new files already, for example after copying them to or from a project.
 fn is_new_content(skill: &LibrarySkill, hash: &str) -> bool {
-    skill.source.revision.as_ref().unwrap_or(&skill.content_hash) != hash
+    skill.source.revision.as_deref() != Some(hash) && skill.content_hash != hash
 }
 
 fn is_same_folder(one: &Path, other: &Path) -> bool {
-    matches!((fs::canonicalize(one), fs::canonicalize(other)), (Ok(one), Ok(other)) if one == other)
+    matches!((files::canonicalize(one), files::canonicalize(other)), (Ok(one), Ok(other)) if one == other)
 }
 
 fn local_folder(app: &App, source: &Source) -> Result<PathBuf> {
@@ -344,7 +345,7 @@ impl<'a> Repository<'a> {
     fn compare_files(&self, skill: &LibrarySkill, subpath: &str) -> Result<bool> {
         let folder = work_folder(self.app)?;
         git::download(self.app, &self.address, &self.remote.name, folder.path())?;
-        Ok(files::hash_folder(&inside(folder.path(), subpath))? != skill.content_hash)
+        Ok(files::hash_folder(&inside(folder.path(), subpath))? != installed_hash(skill)?)
     }
 }
 
@@ -457,7 +458,7 @@ fn fetch_git(
     }
     let installed = match &base {
         Some(base) => files::hash_folder(base)?,
-        None => skill.content_hash.clone(),
+        None => installed_hash(skill)?,
     };
     let changed = skill.source.revision.as_ref() != Some(&commit)
         && files::hash_folder(&folder)? != installed;
@@ -469,13 +470,21 @@ fn fetch_git(
 /// us to other folders on this computer.
 fn stays_in(folder: &Path, root: &Path) -> bool {
     matches!(
-        (fs::canonicalize(folder), fs::canonicalize(root)),
+        (files::canonicalize(folder), files::canonicalize(root)),
         (Ok(folder), Ok(root)) if folder.starts_with(&root)
     )
 }
 
 fn gone() -> Error {
     Error::not_found("This skill is no longer in its source. Your copy stays as it is.")
+}
+
+/// A skill that came from a backup has no saved fingerprint.
+fn installed_hash(skill: &LibrarySkill) -> Result<String> {
+    if skill.content_hash.is_empty() {
+        return files::hash_folder(&skill.path);
+    }
+    Ok(skill.content_hash.clone())
 }
 
 /// Edits made outside this tool change the files. Edits made in this tool also

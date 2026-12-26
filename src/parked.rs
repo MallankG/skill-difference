@@ -174,7 +174,10 @@ pub fn list(app: &App, kind: Kind) -> Result<Vec<Parked>> {
             db.prepare("SELECT id FROM parked WHERE kind = ?1 ORDER BY at DESC, rowid DESC")?;
         query.query_map([kind.as_str()], |row| row.get(0))?.collect::<rusqlite::Result<_>>()?
     };
-    ids.iter().map(|id| get(app, id)).collect()
+    // Someone may have emptied the folder by hand. Then there is nothing left to
+    // bring back, and one missing item must not stop everything else.
+    let is_there = |id: &&String| folder(app, id).join("manifest.json").exists();
+    ids.iter().filter(is_there).map(|id| get(app, id)).collect()
 }
 
 pub fn get(app: &App, id: &str) -> Result<Parked> {
@@ -298,6 +301,16 @@ mod tests {
         assert!(park(&app, Kind::Trash, "pdf", &paths, Value::Null).is_err());
         assert!(skill.join("SKILL.md").exists());
         assert!(list(&app, Kind::Trash).unwrap().is_empty());
+    }
+
+    #[test]
+    fn an_item_that_was_deleted_by_hand_does_not_hide_the_others() {
+        let (_home, app, skill, link) = setup();
+        let gone = park(&app, Kind::Trash, "link", &[link], Value::Null).unwrap();
+        let kept = park(&app, Kind::Trash, "pdf", &[skill], Value::Null).unwrap();
+        fs::remove_dir_all(folder(&app, &gone.id)).unwrap();
+        let found = list(&app, Kind::Trash).unwrap();
+        assert_eq!(found.iter().map(|item| &item.id).collect::<Vec<_>>(), [&kept.id]);
     }
 
     #[test]
