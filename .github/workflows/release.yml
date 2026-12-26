@@ -3,6 +3,8 @@ name: Release
 on:
   push:
     tags: ["v*"]
+  # A practice run by hand: builds and tries everything, but publishes nothing.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -19,22 +21,26 @@ jobs:
     name: Check the version
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Compare the tag with Cargo.toml
+        id: version
         env:
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
         run: |
           version="$(cargo metadata --format-version 1 --no-deps --locked | jq -r '.packages[] | select(.name == "skill-difference") | .version')"
-          if [ "$TAG" != "v$version" ]; then
+          if [ -n "$TAG" ] && [ "$TAG" != "v$version" ]; then
             echo "::error::The tag is $TAG, but Cargo.toml says $version."
             exit 1
           fi
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
       - name: Take the notes from CHANGELOG.md
         env:
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ steps.version.outputs.tag }}
         run: |
           mkdir notes
           awk -v start="## [${TAG#v}]" '
@@ -116,7 +122,7 @@ jobs:
           rm -r "$folder"
       - name: Unpack it again and run it
         env:
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ needs.check.outputs.tag }}
         run: |
           mkdir try
           if [ "$RUNNER_OS" = Windows ]; then
@@ -139,6 +145,7 @@ jobs:
   publish:
     name: Publish
     needs: [check, test, build]
+    if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -168,10 +175,15 @@ jobs:
       - name: Make the release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ needs.check.outputs.tag }}
         run: |
-          options=()
+          options=(--title "Skill Difference ${TAG#v}" --notes-file notes/NOTES.md)
           # A version such as 1.0.0-beta.1 must not become the latest one.
           if [[ "$TAG" == *-* ]]; then options+=(--prerelease); fi
-          gh release create "$TAG" files/* --repo "$GITHUB_REPOSITORY" --verify-tag \
-            --title "Skill Difference ${TAG#v}" --notes-file notes/NOTES.md "${options[@]}"
+          # A tag made on the releases page comes with an empty release.
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload "$TAG" files/* --repo "$GITHUB_REPOSITORY" --clobber
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" "${options[@]}"
+          else
+            gh release create "$TAG" files/* --repo "$GITHUB_REPOSITORY" --verify-tag "${options[@]}"
+          fi

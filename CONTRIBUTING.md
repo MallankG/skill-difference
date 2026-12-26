@@ -97,6 +97,6 @@ This is for maintainers.
 
 1. Set the version in `Cargo.toml` and run `cargo check`, which updates `Cargo.lock`.
 2. In `CHANGELOG.md`, move the notes from "Unreleased" to a heading such as `## [0.2.0] - 2027-01-31`. These notes become the text of the release.
-3. Merge this, then create and push the tag: `git tag v0.2.0 && git push origin v0.2.0`.
+3. Merge this, then create and push the tag: `git tag v0.2.0 && git push origin v0.2.0`. Making the tag on the releases page works too. To practise first, start the "Release" workflow by hand: it builds everything and publishes nothing.
 
 GitHub then runs all checks, builds the programs and publishes the release. If one build fails, nothing is published.
