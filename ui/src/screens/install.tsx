@@ -1,17 +1,19 @@
 // Getting skills: one field for an address or a search, the skills.sh boards,
 // and a look inside before anything is installed.
 
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "react";
 import { call, type Finding, type MarketSkill, type Preview, type PreviewSkill } from "../api.ts";
 import { detect } from "../lib/detect.ts";
 import { sourceKey } from "../lib/filter.ts";
 import { bytes, compact, list } from "../lib/format.ts";
 import { AgentPicker, usePicked } from "../parts/agent-picker.tsx";
-import { Button, Check, Choice, Empty, Findings, Head, Loaded, Loading, Note } from "../parts/basics.tsx";
+import { Button, Check, Choice, Empty, Findings, Head, Loaded, Loading, Note, Section } from "../parts/basics.tsx";
 import { Icon } from "../parts/icons.tsx";
 import { go } from "../router.ts";
 import { ask, change, messageOf, sayError, useLoad, useStore } from "../store.ts";
 import { t } from "../text/index.ts";
+import { Badge } from "../ui/badge.tsx";
+import { Input } from "../ui/input.tsx";
 
 type Board = "hot" | "trending" | "all";
 
@@ -73,32 +75,32 @@ export function InstallScreen() {
     }} />;
   }
   return (
-    <div class="scroll page" data-scroll>
+    <div className="scroll page" data-scroll>
       <Head title={t.nav.install} about={t.install.about} />
-      <form class="install-field" onSubmit={(event) => {
+      <form className="install-field" onSubmit={(event) => {
         event.preventDefault();
         submit(field.current!.value);
       }}>
-        <input
+        <Input
           ref={field}
-          class="input"
+          className="h-10"
           type="text"
           aria-label={t.install.field}
           aria-describedby="install-hint"
           placeholder={t.install.placeholder}
           value={text}
-          autocomplete="off"
-          spellcheck={false}
-          onInput={(event) => setText(event.currentTarget.value)}
+          autoComplete="off"
+          spellCheck={false}
+          onChange={(event) => setText(event.currentTarget.value)}
         />
-        <Button kind="main" type="submit" disabled={looking !== null}>
+        <Button kind="main" type="submit" className="h-10" icon={kind === "search" || kind === "empty" ? "search" : undefined} disabled={looking !== null}>
           {kind === "search" || kind === "empty" ? t.common.search : t.install.look}
         </Button>
-        <p class="hint" id="install-hint">{t.install.hints[kind]}</p>
+        <p className="hint" id="install-hint">{t.install.hints[kind]}</p>
       </form>
       {error && <Note tone="danger"><strong>{t.install.failed}</strong> {error}</Note>}
       {looking !== null ? (
-        <div class="looking" role="status">
+        <div className="looking" role="status">
           <p>{t.install.looking(looking)}</p>
           <Loading />
           <Button onClick={back}>{t.common.cancel}</Button>
@@ -121,14 +123,13 @@ function NewInRepos({ onLook }: { onLook: (from: string) => Promise<void> }) {
   const repos = (data ?? []).filter((repo) => repo.new_skills.length > 0);
   if (repos.length === 0) return null;
   return (
-    <section class="block">
-      <h2>{t.install.newInRepos}</h2>
-      <ul class="lines">
+    <Section flush title={t.install.newInRepos}>
+      <ul className="lines">
         {repos.map((repo) => (
           <li key={repo.url}>
             <div>
               <strong>{shortUrl(repo.url)}</strong>
-              <ul class="chips">
+              <ul className="chips">
                 {repo.new_skills.map((skill) => (
                   <li key={skill.subpath}>
                     {skill.name}
@@ -144,7 +145,7 @@ function NewInRepos({ onLook }: { onLook: (from: string) => Promise<void> }) {
           </li>
         ))}
       </ul>
-    </section>
+    </Section>
   );
 }
 
@@ -157,25 +158,25 @@ function Market({ query, onLook, onClear }: { query: string; onLook: (from: stri
   const { data, error, loading, reload } = useLoad<MarketSkill[]>(
     () => (query ? call("market.search", { query }) : call("market.board", { board })), [query, board]);
   return (
-    <section class="block">
-      <div class="block-head">
-        <h2>{query ? t.install.resultsFor(query) : "skills.sh"}</h2>
-        {query ? <Button small onClick={onClear}>{t.install.clearSearch}</Button> : (
+    <Section
+      flush={!loading && error === null && data !== null && data.length > 0}
+      title={query ? t.install.resultsFor(query) : "skills.sh"}
+      actions={query ? <Button small onClick={onClear}>{t.install.clearSearch}</Button> : (
           <Choice label={t.install.board} value={board} onChange={(value) => setBoard(value as Board)}
             options={(["hot", "trending", "all"] as const).map((value) => ({ value, label: t.install.boards[value] }))} />
         )}
-      </div>
+    >
       {loading ? <Loading /> : (
         <Loaded data={data} error={error} retry={reload}>
           {(skills) => skills.length === 0 ? <Empty title={t.install.noResults} text={t.install.noResultsText} /> : (
-            <ol class="market">
+            <ol className="lines market">
               {skills.map((skill) => (
                 <li key={skill.id}>
                   <div>
                     <strong>{skill.name}</strong>
-                    <span class="muted">{skill.source}</span>
+                    <span className="muted">{skill.source}</span>
                   </div>
-                  <span class="market-installs">{t.install.installs(skill.installs, compact(skill.installs))}</span>
+                  <span className="market-installs muted">{t.install.installs(skill.installs, compact(skill.installs))}</span>
                   <Button small label={t.install.lookAt(skill.name)} onClick={() => onLook(skill.from)}>{t.install.look}</Button>
                 </li>
               ))}
@@ -183,7 +184,7 @@ function Market({ query, onLook, onClear }: { query: string; onLook: (from: stri
           )}
         </Loaded>
       )}
-    </section>
+    </Section>
   );
 }
 
@@ -250,15 +251,15 @@ function PreviewPage({ preview, onBack, onDone }: { preview: Preview; onBack: ()
   };
 
   return (
-    <div class="scroll page" data-scroll ref={title}>
-      <Head title={t.install.choose} about={<span class="path">{preview.source.url}</span>}>
+    <div className="scroll page" data-scroll ref={title}>
+      <Head title={t.install.choose} about={<span className="path">{preview.source.url}</span>}>
         <Button icon="back" onClick={onBack}>{t.common.back}</Button>
       </Head>
       {preview.skills.length === 0 ? (
         <Empty title={t.install.emptyTitle} text={t.install.emptyText}><Button onClick={onBack}>{t.common.back}</Button></Empty>
       ) : (
-        <div class="preview">
-          <div class="preview-skills">
+        <div className="preview">
+          <div className="preview-skills">
             {preview.skills.length > 1 && (
               <Check on={all} some={chosen.size > 0} label={t.install.chooseAll(preview.skills.length)}
                 onChange={(on) => setChosen(new Set(on ? preview.skills.map((skill) => skill.subpath) : []))} />
@@ -281,13 +282,12 @@ function PreviewPage({ preview, onBack, onDone }: { preview: Preview; onBack: ()
               ))}
             </ul>
           </div>
-          <aside class="preview-side">
-            <h2>{t.install.forAgents}</h2>
+          <aside className="preview-side"><Section title={t.install.forAgents}>
             <AgentPicker picked={picked} onChange={setPicked} />
             {problem && <Note tone="danger">{problem}</Note>}
-            <Button kind="main" disabled={picks.length === 0} onClick={install}>{t.install.installN(picks.length)}</Button>
-            {picks.length > 0 && targets.length === 0 && <p class="hint">{t.install.libraryOnly}</p>}
-          </aside>
+            <Button kind="main" className="w-full" disabled={picks.length === 0} onClick={install}>{t.install.installN(picks.length)}</Button>
+            {picks.length > 0 && targets.length === 0 && <p className="hint">{t.install.libraryOnly}</p>}
+          </Section></aside>
         </div>
       )}
     </div>
@@ -299,22 +299,22 @@ function PreviewItem(props: { skill: PreviewSkill; on: boolean; name: string; on
   const level = worst(skill.findings);
   const count = skill.findings.length;
   return (
-    <li class={`preview-item ${level}`}>
+    <li className={`preview-item ${level}`}>
       <Check on={props.on} label={<strong>{skill.name}</strong>} onChange={props.onChange} />
-      <p class="about">{skill.description ?? t.skills.noDescription}</p>
-      <p class="muted">
+      <p className="about">{skill.description ?? t.skills.noDescription}</p>
+      <p className="muted">
         {t.detail.filesAndSize(skill.files, bytes(skill.bytes))}
-        {skill.installed && <>. <strong>{t.install.already}</strong></>}
+        {skill.installed && <> <Badge variant="secondary">{t.install.already}</Badge></>}
       </p>
       {props.on && (
-        <label class="inline-field">
+        <label className="inline-field">
           <span>{t.install.saveAs}</span>
-          <input class="input mono" value={props.name} spellcheck={false} onInput={(event) => props.onName(event.currentTarget.value)} />
+          <Input className="h-8 max-w-72 font-mono" value={props.name} spellCheck={false} onChange={(event) => props.onName(event.currentTarget.value)} />
         </label>
       )}
-      {count === 0 ? <p class="muted">{t.safety.none}</p> : (
+      {count === 0 ? <p className="muted">{t.safety.none}</p> : (
         <details open={level === "danger"}>
-          <summary class={level}>{level !== "none" && <Icon name="warning" />}{t.safety.found(count)}</summary>
+          <summary className={level}>{level !== "none" && <Icon name="warning" />}{t.safety.found(count)}</summary>
           <Findings findings={skill.findings} />
         </details>
       )}

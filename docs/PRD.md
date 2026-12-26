@@ -47,7 +47,7 @@ Claude Code also has its own `/skill-doctor` command, which reports each skill's
 
 ## Baseline: everything Skills Manager does
 
-The aim is to do everything in this section. [How far it is](#how-far-it-is) names the parts that version 0.1.0 leaves out. The list comes from Skills Manager 1.51.0's README, screen text, app commands, command line tool and recent changelog.
+The aim is to do everything in this section. [How far it is](#how-far-it-is) names the parts that version 0.2.0 leaves out. The list comes from Skills Manager 1.51.0's README, screen text, app commands, command line tool and recent changelog.
 
 ### Library and list
 
@@ -243,7 +243,7 @@ The backend is written in Rust. It compiles to a single program file with the pa
 | Reading files | serde | Turns settings and logs into Rust data |
 | Links and git | Standard library, installed `git` | Shares skills and checks for updates |
 
-The page itself stays small. It is written in TypeScript with Preact, a small library for building pages.
+The page is written in TypeScript with React. Its buttons, dialogs and menus are shadcn/ui components, and everything it needs, fonts too, is inside the program.
 
 ### Learning Rust along the way
 
@@ -296,7 +296,7 @@ The code for all five stages is part of version 0.1.0.
 
 ## How far it is
 
-### Not in version 0.1.0
+### Not in version 0.2.0
 
 - Signing in with GitHub to create the backup repository, and revoking another computer's access. Make an empty private repository yourself, then enter its address.
 - Storing a sign-in key. The `git` program on your computer signs in, with whatever it already uses.

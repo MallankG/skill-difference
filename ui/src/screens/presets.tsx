@@ -1,10 +1,10 @@
 // Presets: named sets of skills that are added or removed together.
 
-import { useMemo, useState } from "preact/hooks";
+import { useMemo, useState } from "react";
 import { adopt, canChange } from "../actions.ts";
 import { call, type Preset } from "../api.ts";
 import { PickAgentsDialog } from "../parts/agent-picker.tsx";
-import { Button, Check, Empty, Head, Loading, MoveButtons, moved, TextField } from "../parts/basics.tsx";
+import { Button, Check, Empty, Head, Loading, MoveButtons, moved, Section, TextField } from "../parts/basics.tsx";
 import { Dialog } from "../parts/dialog.tsx";
 import { Menu } from "../parts/menu.tsx";
 import { change, messageOf, reload, setState, useStore, withConfirm } from "../store.ts";
@@ -36,19 +36,20 @@ export function PresetsScreen() {
   }, ["presets"]);
 
   return (
-    <div class="scroll page" data-scroll>
+    <div className="scroll page" data-scroll>
       <Head title={t.nav.presets} about={t.presets.about}>
         <Button kind="main" icon="plus" onClick={() => setOpen({ kind: "edit", preset: null })}>{t.presets.create}</Button>
       </Head>
       {presets === null ? <Loading /> : presets.length === 0 ? (
         <Empty title={t.presets.noneTitle} text={t.presets.noneText} />
       ) : (
-        <ul class="cards">
+        <ul className="cards">
           {presets.map((preset, index) => (
             <li key={preset.id}>
-              <div class="block-head">
-                <h2>{preset.icon && <span class="preset-icon" aria-hidden="true">{preset.icon}</span>}{preset.name}</h2>
-                <span class="line-actions">
+              <Section
+                title={<>{preset.icon && <span className="mr-1.5" aria-hidden="true">{preset.icon}</span>}{preset.name}</>}
+                about={preset.description || undefined}
+                actions={<>
                   <Button small icon="plus" onClick={() => setOpen({ kind: "add", preset })}>{t.skills.addToAgents}</Button>
                   <MoveButtons name={preset.name} first={index === 0} last={index === presets.length - 1} move={(by) => move(index, by)} />
                   <Menu small label={t.presets.actions(preset.name)} items={[
@@ -56,17 +57,17 @@ export function PresetsScreen() {
                     { label: t.presets.removeFrom, run: () => setOpen({ kind: "remove", preset }) },
                     { label: t.common.delete, danger: true, icon: "trash", run: () => remove(preset) },
                   ]} />
-                </span>
-              </div>
-              {preset.description && <p class="about">{preset.description}</p>}
-              {preset.slugs.length === 0 ? <p class="muted">{t.presets.empty}</p> : (
-                <ul class="chips">
+                </>}
+              >
+              {preset.slugs.length === 0 ? <p className="muted">{t.presets.empty}</p> : (
+                <ul className="chips">
                   {preset.slugs.map((slug) => {
                     const skill = names.get(slug);
                     return <li key={slug}>{skill ? <a href={skillHref(skill.id)}>{skill.name}</a> : slug}</li>;
                   })}
                 </ul>
               )}
+              </Section>
             </li>
           ))}
         </ul>
@@ -143,7 +144,7 @@ function EditPreset({ preset, onClose }: { preset: Preset | null; onClose: () =>
       <TextField autoFocus required label={t.common.name} value={name} onInput={setName} />
       <TextField label={t.presets.description} value={about} onInput={setAbout} />
       <TextField label={t.presets.pick} placeholder={t.skills.search} value={search} onInput={setSearch} />
-      <div class="pick-list" tabIndex={0} role="group" aria-label={t.presets.pick}>
+      <div className="pick-list" tabIndex={0} role="group" aria-label={t.presets.pick}>
         {visible.slice(0, 200).map((skill) => (
           <Check key={skill.id} on={chosen.has(skill.id)} label={skill.name} onChange={(on) => {
             const next = new Set(chosen);
@@ -152,11 +153,11 @@ function EditPreset({ preset, onClose }: { preset: Preset | null; onClose: () =>
             setChosen(next);
           }} />
         ))}
-        {visible.length > 200 && <p class="muted">{t.presets.searchMore}</p>}
-        {visible.length === 0 && <p class="muted">{t.skills.noMatchTitle}</p>}
+        {visible.length > 200 && <p className="muted">{t.presets.searchMore}</p>}
+        {visible.length === 0 && <p className="muted">{t.skills.noMatchTitle}</p>}
       </div>
-      {outside && <p class="hint">{t.skills.adoptFirst}</p>}
-      {error && <p class="error" role="alert">{error}</p>}
+      {outside && <p className="hint">{t.skills.adoptFirst}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
     </Dialog>
   );
 }

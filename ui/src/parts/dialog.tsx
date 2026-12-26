@@ -1,65 +1,75 @@
 // Dialogs and messages. Focus stays inside a dialog, and goes back after it.
 
-import type { ComponentChildren } from "preact";
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { closeToast, reload, say, sayError, useStore, type Toast } from "../store.ts";
 import { t } from "../text/index.ts";
+import {
+  AlertDialog, AlertDialogContent, AlertDialogTitle, Dialog as DialogRoot, DialogContent, DialogTitle,
+} from "../ui/dialog.tsx";
 import { Button, Check } from "./basics.tsx";
 import { Icon } from "./icons.tsx";
 
 export function Dialog(props: {
   title: string;
   onClose: () => void;
-  children?: ComponentChildren;
-  footer?: ComponentChildren;
+  children?: ReactNode;
+  footer?: ReactNode;
   wide?: boolean;
   alert?: boolean;
   onSubmit?: () => unknown;
 }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  const title = useId();
-  useLayoutEffect(() => {
-    const dialog = ref.current!;
-    const before = document.activeElement;
-    // The browser keeps focus inside a modal dialog and blocks the page behind.
-    dialog.showModal();
-    const first = dialog.querySelector<HTMLElement>("[data-autofocus]") ??
-      dialog.querySelector<HTMLElement>(".dialog-body input, .dialog-body textarea, .dialog-body select") ??
-      dialog.querySelector<HTMLElement>("footer button");
-    first?.focus();
-    return () => {
-      dialog.close();
-      if (before instanceof HTMLElement && before.isConnected) before.focus();
-    };
-  }, []);
-  const submit = (event: Event) => {
+  const box = useRef<HTMLDivElement>(null);
+  // The element that had the focus before this dialog was drawn.
+  const [before] = useState(() => document.activeElement);
+  const submit = (event: FormEvent) => {
     event.preventDefault();
+    // A form in a dialog must not send the form behind it.
+    event.stopPropagation();
     void props.onSubmit?.();
   };
+  const shared = {
+    ref: box,
+    className: props.wide ? "sm:max-w-2xl" : "",
+    "aria-describedby": undefined,
+    onOpenAutoFocus: (event: Event) => {
+      event.preventDefault();
+      const find = (query: string) => box.current?.querySelector<HTMLElement>(query);
+      (find("[data-autofocus]") ??
+        find(".dialog-body :is(input, textarea, [role=combobox], [role=checkbox]):not(:disabled)") ??
+        find("[data-slot=dialog-footer] button"))?.focus();
+    },
+    onCloseAutoFocus: (event: Event) => {
+      event.preventDefault();
+      if (before instanceof HTMLElement && before.isConnected) before.focus();
+    },
+  };
+  const content = (title: ReactNode) => (
+    <form className="flex min-h-0 flex-col" onSubmit={submit} noValidate>
+      <header className="flex items-start justify-between gap-4 px-6 pt-5 pb-3">
+        {title}
+        {!props.alert && <Button small kind="quiet" icon="close" className="-mt-1 -mr-2 size-8" label={t.common.close} onClick={props.onClose} />}
+      </header>
+      <div className="dialog-body">{props.children}</div>
+      {props.footer && <footer data-slot="dialog-footer" className="flex flex-wrap justify-end gap-2 border-t px-6 py-4">{props.footer}</footer>}
+      {props.onSubmit && <button type="submit" hidden aria-hidden="true" tabIndex={-1} />}
+    </form>
+  );
+  const heading = "text-lg leading-snug font-semibold wrap-anywhere";
+  const onOpenChange = (open: boolean) => !open && props.onClose();
+  if (props.alert) {
+    return (
+      <AlertDialog open onOpenChange={onOpenChange}>
+        <AlertDialogContent {...shared}>{content(<AlertDialogTitle className={heading}>{props.title}</AlertDialogTitle>)}</AlertDialogContent>
+      </AlertDialog>
+    );
+  }
   return (
-    <dialog
-      ref={ref}
-      class={`dialog${props.wide ? " wide" : ""}`}
-      role={props.alert ? "alertdialog" : undefined}
-      aria-labelledby={title}
-      onCancel={(event) => {
-        event.preventDefault();
-        props.onClose();
-      }}
-      onMouseDown={(event) => {
-        if (event.target === ref.current && !props.onSubmit) props.onClose();
-      }}
-    >
-      <form onSubmit={submit} noValidate>
-        <header>
-          <h2 id={title}>{props.title}</h2>
-          <Button kind="quiet" icon="close" label={t.common.close} onClick={props.onClose} />
-        </header>
-        <div class="dialog-body">{props.children}</div>
-        {props.footer && <footer>{props.footer}</footer>}
-        {props.onSubmit && <button type="submit" hidden aria-hidden="true" tabIndex={-1} />}
-      </form>
-    </dialog>
+    <DialogRoot open onOpenChange={onOpenChange}>
+      {/* A click beside a form would throw away what was typed. */}
+      <DialogContent {...shared} onInteractOutside={(event) => props.onSubmit && event.preventDefault()}>
+        {content(<DialogTitle className={heading}>{props.title}</DialogTitle>)}
+      </DialogContent>
+    </DialogRoot>
   );
 }
 
@@ -90,7 +100,7 @@ function Asking({ question }: { question: NonNullable<ReturnType<typeof useQuest
     >
       {question.text && <p>{question.text}</p>}
       {details.length > 0 && (
-        <ul class="details" tabIndex={0}>
+        <ul className="details" tabIndex={0}>
           {details.slice(0, SHOWN_DETAILS).map((detail) => <li key={detail}>{detail}</li>)}
           {details.length > SHOWN_DETAILS && <li>{t.common.andMore(details.length - SHOWN_DETAILS)}</li>}
         </ul>
@@ -107,7 +117,7 @@ function useQuestion() {
 export function Toasts() {
   const toasts = useStore((state) => state.toasts);
   return (
-    <section class="toasts" aria-label={t.common.messages}>
+    <section className="toasts" aria-label={t.common.messages}>
       <div aria-live="polite" aria-atomic="false">
         {toasts.map((toast) => <ToastView key={toast.id} toast={toast} />)}
       </div>
@@ -136,17 +146,17 @@ function ToastView({ toast }: { toast: Toast }) {
   };
   return (
     <div
-      class={`toast ${toast.tone}`}
+      className={`toast ${toast.tone}`}
       onMouseEnter={() => setHeld(true)}
       onMouseLeave={() => setHeld(false)}
       onFocusCapture={() => setHeld(true)}
       onBlurCapture={() => setHeld(false)}
     >
       <Icon name={toast.tone === "error" ? "warning" : "check"} />
-      <div class="toast-text">
+      <div className="toast-text">
         <p>{toast.text}</p>
         {toast.details && toast.details.length > 0 && (
-          <ul class="details">{toast.details.slice(0, 5).map((detail) => <li key={detail}>{detail}</li>)}</ul>
+          <ul className="details">{toast.details.slice(0, 5).map((detail) => <li key={detail}>{detail}</li>)}</ul>
         )}
       </div>
       {toast.undo && <Button small onClick={undo}>{t.common.undo}</Button>}

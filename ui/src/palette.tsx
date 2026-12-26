@@ -1,6 +1,7 @@
 // Ctrl+K or Cmd+K: jump to any skill, screen or action.
 
-import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { Command } from "cmdk";
+import { useMemo, useState } from "react";
 import { checkUpdates } from "./actions.ts";
 import { call } from "./api.ts";
 import { filterSkills, NO_FILTERS } from "./lib/filter.ts";
@@ -8,6 +9,8 @@ import { Icon, type IconName } from "./parts/icons.tsx";
 import { go } from "./router.ts";
 import { applySettings, reloadAll, sayError, setState, useStore } from "./store.ts";
 import { t } from "./text/index.ts";
+import { Dialog, DialogContent, DialogTitle } from "./ui/dialog.tsx";
+import { Kbd } from "./ui/input.tsx";
 
 type Entry = { id: string; label: string; about?: string; icon: IconName; run: () => unknown };
 
@@ -25,23 +28,14 @@ export function Palette() {
 const NOTHING: ReadonlySet<string> = new Set();
 
 function PaletteDialog() {
-  const ref = useRef<HTMLDialogElement>(null);
   const skills = useStore((state) => state.skills) ?? [];
   const agents = useStore((state) => state.shown);
   const [text, setText] = useState("");
-  const [at, setAt] = useState(0);
   const close = () => setState({ palette: false });
 
-  useEffect(() => {
-    const before = document.activeElement;
-    ref.current?.showModal();
-    return () => {
-      ref.current?.close();
-      if (before instanceof HTMLElement && before.isConnected) before.focus();
-    };
-  }, []);
+  const [before] = useState(() => document.activeElement);
 
-  const entries = useMemo(() => {
+  const groups = useMemo(() => {
     const theme = (value: string) => call("settings.save", { theme: value }).then(applySettings, sayError);
     const screens: Entry[] = [
       ...SCREENS.map(([id, icon]) => ({ id: `screen ${id}`, label: t.nav[id], icon, run: () => go(id) })),
@@ -56,79 +50,66 @@ function PaletteDialog() {
       ? filterSkills(skills, { ...NO_FILTERS, search: text }, NOTHING).slice(0, 30)
       : skills.filter((skill) => skill.starred).slice(0, 8);
     return [
-      ...found.map((skill): Entry => ({
+      found.map((skill): Entry => ({
         id: skill.id, label: skill.name, about: skill.description ?? "", icon: "file", run: () => go("skills", skill.id),
       })),
-      ...screens.filter((entry) => entry.label.toLowerCase().includes(words)),
-    ];
+      screens.filter((entry) => entry.label.toLowerCase().includes(words)),
+    ].filter((group) => group.length > 0);
   }, [text, skills, agents]);
 
-  const index = Math.min(at, entries.length - 1);
-  const run = (entry: Entry | undefined) => {
-    if (!entry) return;
+  const run = (entry: Entry) => {
     close();
     void entry.run();
   };
-  useEffect(() => {
-    document.getElementById(`palette-${index}`)?.scrollIntoView({ block: "nearest" });
-  }, [index]);
+  // The first result is chosen again whenever the text changes.
+  const [at, setAt] = useState<string | null>(null);
 
   return (
-    <dialog
-      ref={ref}
-      class="dialog palette"
-      aria-label={t.palette.title}
-      onCancel={(event) => {
-        event.preventDefault();
-        close();
-      }}
-      onMouseDown={(event) => event.target === ref.current && close()}
-    >
-      <div class="palette-field">
-        <Icon name="search" />
-        <input
-          type="text"
-          role="combobox"
-          aria-expanded="true"
-          aria-controls="palette-list"
-          aria-activedescendant={index >= 0 ? `palette-${index}` : undefined}
-          aria-label={t.palette.title}
-          placeholder={t.palette.placeholder}
-          value={text}
-          autocomplete="off"
-          spellcheck={false}
-          autofocus
-          onInput={(event) => {
-            setText(event.currentTarget.value);
-            setAt(0);
-          }}
-          onKeyDown={(event) => {
-            if (event.key === "ArrowDown") setAt((index + 1) % Math.max(1, entries.length));
-            else if (event.key === "ArrowUp") setAt((index - 1 + entries.length) % Math.max(1, entries.length));
-            else if (event.key === "Enter" && !event.isComposing) run(entries[index]);
-            else return;
-            event.preventDefault();
-          }}
-        />
-        <kbd>Esc</kbd>
-      </div>
-      <ul id="palette-list" role="listbox" aria-label={t.palette.title}>
-        {entries.map((entry, position) => (
-          <li
-            key={entry.id}
-            id={`palette-${position}`}
-            role="option"
-            aria-selected={position === index}
-            onMouseMove={() => position !== index && setAt(position)}
-            onClick={() => run(entry)}
-          >
-            <Icon name={entry.icon} />
-            <span class="palette-label">{entry.label}</span>
-            {entry.about && <span class="muted">{entry.about}</span>}
-          </li>
-        ))}
-        {entries.length === 0 && <li class="muted" role="presentation">{t.palette.nothing}</li>}
-      </ul>
-    </dialog>
+    <Dialog open onOpenChange={(open) => !open && close()}>
+      <DialogContent
+        className="palette top-[12vh] translate-y-0 overflow-hidden p-0 sm:max-w-xl"
+        aria-describedby={undefined}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          if (before instanceof HTMLElement && before.isConnected) before.focus();
+        }}
+      >
+        <DialogTitle className="sr-only">{t.palette.title}</DialogTitle>
+        <Command shouldFilter={false} label={t.palette.title} value={at ?? groups[0]?.[0]?.id ?? ""} onValueChange={setAt} className="flex min-h-0 flex-col">
+          <div className="flex h-12 items-center gap-2 border-b px-4">
+            <Icon name="search" className="opacity-50" />
+            <Command.Input
+              className="min-w-0 flex-1 bg-transparent text-sm outline-hidden placeholder:text-muted-foreground"
+              placeholder={t.palette.placeholder}
+              value={text}
+              onValueChange={(next) => {
+                setText(next);
+                setAt(null);
+              }}
+            />
+            <Kbd>Esc</Kbd>
+          </div>
+          <Command.List className="max-h-[24rem] scroll-py-1 overflow-x-hidden overflow-y-auto p-1">
+            {groups.map((group, index) => (
+              <Command.Group key={index} className="py-1 not-first:border-t">
+                {group.map((entry) => (
+                  <Command.Item
+                    key={entry.id}
+                    value={entry.id}
+                    onSelect={() => run(entry)}
+                    className="flex h-9 cursor-default items-center gap-3 rounded-md px-3 text-sm select-none data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground"
+                  >
+                    <Icon name={entry.icon} className="text-muted-foreground" />
+                    <span className="truncate">{entry.label}</span>
+                    {entry.about && <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{entry.about}</span>}
+                  </Command.Item>
+                ))}
+              </Command.Group>
+            ))}
+            {groups.length === 0 && <p className="py-6 text-center text-sm text-muted-foreground" role="status">{t.palette.nothing}</p>}
+          </Command.List>
+        </Command>
+      </DialogContent>
+    </Dialog>
   );
 }

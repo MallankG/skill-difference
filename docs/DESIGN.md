@@ -1,6 +1,6 @@
 # Design of the page
 
-The page is for work: compare many skills, find the odd one, act, undo. These rules describe what is in `ui/src/css/app.css` and `ui/src/parts/`. When you change the code, change this page too.
+The page is for work: compare many skills, find the odd one, act, undo. The controls and colours are those of [shadcn/ui](https://ui.shadcn.com). These rules describe what is in `ui/src/ui/`, `ui/src/parts/` and `ui/src/css/app.css`. When you change the code, change this page too.
 
 ## The idea: marks
 
@@ -8,9 +8,10 @@ Each row of the skill list has one small square per agent, always in the same or
 
 | Mark | Looks like | Means |
 | --- | --- | --- |
-| `link` | Filled green | Linked, so always the same as the original |
-| `copy` | Green outline | Has its own copy of these files |
-| `differs` | Orange with a cut corner | Has a different version with the same name |
+| `link` | Green fill | Linked, so always the same as the original |
+| `copy` | Plain outline | Has its own copy of these files |
+| `edited` | Plain outline with an orange corner | Has its own copy, and someone edited it |
+| `differs` | Orange, with an orange corner | Has a different version with the same name |
 | `plugin` | Grey fill | Comes from a plugin |
 | `off` | Dashed outline, letters struck through | Switched off |
 | `absent` | A small dot | Does not have it |
@@ -19,32 +20,36 @@ Each mark also differs in shape, not only in colour. A screen reader gets a sent
 
 ## Colour
 
-Every colour is a CSS variable at the top of `app.css`, with a value for light and one for dark. Never write a colour anywhere else.
+The colours are the neutral theme of shadcn/ui: black, white and greys, so that the few colours mean something. Each is a CSS variable at the top of `app.css`, with a value for light and one for dark. To use another shadcn theme, replace these values. Never write a colour anywhere else.
 
 | Variable | Use it for |
 | --- | --- |
-| `--ground`, `--sheet`, `--sunken` | The page, things that lie on it, the side menu |
-| `--ink`, `--ink-soft` | Text, and text that matters less |
-| `--line`, `--line-strong` | Lines between things, and the edge of things you can use |
-| `--accent` | The main action, links, and "this is the same" |
-| `--differs` | "This is different": problems, edited files, removed lines |
-| `--danger` | Risk, errors, and actions that take something away |
+| `--background`, `--card`, `--popover`, `--sidebar` | The page, cards on it, things that float, the side menu |
+| `--foreground`, `--muted-foreground` | Text, and text that matters less |
+| `--border`, `--input`, `--ring` | Lines, the edge of controls, the focus |
+| `--primary` | The main action |
+| `--muted`, `--accent` | Quiet fills, and what the mouse is on |
+| `--success` | "This is the same", added lines, updates. Ours, not from shadcn |
+| `--warning` | "This is different": problems and edited files. Ours, not from shadcn |
+| `--destructive` | Risk, errors, removed lines, and actions that take something away |
+| `--chart` | Bars |
 
 Orange does not mean danger. It means "look here, this is not the same".
 
-The dark values are written twice: for people who chose dark, and for people whose system is dark. Change both.
+The class `dark` on the page switches to the dark values. `store.ts` sets it from the setting, or from the system.
 
 ## Type and size
 
-- The font is the system's own. Nothing is loaded from the internet.
+- The fonts are Geist and Geist Mono. They are part of the program, so nothing is loaded from the internet. Korean, Chinese and other scripts use the system's font.
 - Sizes are in `rem`, so the text size setting scales the whole page. Use `px` only for thin lines and hidden elements.
 - Numbers have equal width (`tabular-nums`), so columns line up.
-- Paths and code use `--mono` and may break anywhere, because paths are long.
-- Corners are `--radius`. Shadows are only for things that float: menus, dialogs, messages and the bar for selected skills.
+- Paths and code use Geist Mono and may break anywhere, because paths are long.
+- Corners come from `--radius`. Cards have a light shadow. Things that float have a stronger one: menus, dialogs, messages and the bar for selected skills.
 
 ## Layout
 
-- The side menu is 13 rem wide. Below 56 rem it becomes a drawer.
+- The side menu is 15 rem wide. Below 56 rem it becomes a drawer.
+- A page has a title, then cards (`Section`). A list inside a card reaches its edges (`flush`).
 - The skill list and one skill stand side by side when there is room. Otherwise the skill replaces the list, with a way back.
 - The skill list measures its own width, not the window's. With less room it first hides the numbers, then puts the marks under the name.
 - Nothing scrolls sideways at 360 px, in any language or text size. The browser tests check this.
@@ -52,10 +57,12 @@ The dark values are written twice: for people who chose dark, and for people who
 
 ## Controls
 
+The files in `ui/src/ui/` are the shadcn components. The ones in `ui/src/parts/` add words, waiting and errors to them. Screens use the parts.
+
 - **Buttons** (`Button`): one `main` button per place, `plain` for others, `quiet` in toolbars, `danger` for deleting, removing and going on despite a warning. While its work runs, a button cannot be pressed again.
 - **Switches** (`Switch`) act at once. **Checkboxes** (`Check`) choose something for a later button.
 - **Button text** says what will happen, with the number: "Delete 3 skills", never "OK".
-- **Icons** are 16 by 16 with one line weight, in `icons.tsx`. An icon without text needs a `label`.
+- **Icons** are from Lucide. `icons.tsx` gives them names by what they mean here. An icon without text needs a `label`.
 
 ## Asking, telling, undoing
 
@@ -87,9 +94,9 @@ The dark values are written twice: for people who chose dark, and for people who
 ## Access for everyone
 
 - Everything works with the keyboard, and the focus is always visible.
-- Dialogs use the browser's own `<dialog>`, which keeps the focus inside.
+- Dialogs, menus and lists use Radix, which keeps the focus inside and handles the keys.
 - Animation stops when the system asks for less motion.
-- The marks and switches stay visible in the high contrast mode of Windows.
+- The marks and bars stay visible in the high contrast mode of Windows.
 
 The page has not been checked by an accessibility specialist or with a full set of screen readers. Reports are welcome.
 

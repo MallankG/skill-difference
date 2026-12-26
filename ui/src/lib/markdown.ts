@@ -6,13 +6,13 @@
 // Every search looks only a short way ahead, so a hostile document cannot make
 // the page hang.
 
-import { h, type ComponentChildren, type VNode } from "preact";
+import { createElement as h, type ReactElement, type ReactNode } from "react";
 
 const MAX_LENGTH = 200_000;
 const MAX_DEPTH = 8;
 const MAX_INLINE = 1_000;
 
-type Child = VNode<any> | string;
+type Child = ReactElement | string;
 
 export function isTooLong(text: string): boolean {
   return text.length > MAX_LENGTH;
@@ -70,7 +70,7 @@ function blocks(lines: string[], depth: number): Child[] {
     if (heading) {
       // The page already has an h1 and h2, so the document starts at h3.
       const level = Math.min(6, heading[1]!.length + 2);
-      out.push(h(`h${level}`, { class: `md-h${heading[1]!.length}` },
+      out.push(h(`h${level}`, { className: `md-h${heading[1]!.length}` },
         ...inline((heading[2] ?? "").replace(/[ \t]#+[ \t]*$/, ""), 0)));
       i += 1;
       continue;
@@ -111,7 +111,7 @@ function blocks(lines: string[], depth: number): Child[] {
       i += 2;
       const rows: string[][] = [];
       while (i < lines.length && lines[i]!.trim() !== "" && lines[i]!.includes("|")) rows.push(cells(lines[i++]!));
-      out.push(h("div", { class: "md-table", tabIndex: 0 }, h("table", null,
+      out.push(h("div", { className: "md-table", tabIndex: 0 }, h("table", null,
         h("thead", null, h("tr", null, ...head.map((cell) => h("th", { scope: "col" }, ...inline(cell, 0))))),
         h("tbody", null, ...rows.map((row) =>
           h("tr", null, ...head.map((_, column) => h("td", null, ...inline(row[column] ?? "", 0)))))))));
@@ -139,10 +139,10 @@ function startsBlock(line: string): boolean {
   return FENCE.test(line) || HEADING.test(line) || RULE.test(line) || QUOTE.test(line) || ITEM.test(line);
 }
 
-function list(lines: string[], start: number, depth: number): [VNode<any>, number] {
+function list(lines: string[], start: number, depth: number): [ReactElement, number] {
   const first = ITEM.exec(lines[start]!)!;
   const ordered = /\d/.test(first[2]!);
-  const items: VNode<any>[] = [];
+  const items: ReactElement[] = [];
   let i = start;
   while (i < lines.length) {
     const match = ITEM.exec(lines[i]!);
@@ -183,7 +183,7 @@ function list(lines: string[], start: number, depth: number): [VNode<any>, numbe
     // Short items read better without paragraph spacing.
     const lead = content[0];
     if (!loose && typeof lead === "object" && lead.type === "p") {
-      content = [...([] as Child[]).concat(lead.props.children as Child[]), ...content.slice(1)];
+      content = [...([] as Child[]).concat((lead.props as { children: unknown }).children as Child[]), ...content.slice(1)];
     }
     if (task) {
       // The words beside the box are its label.
@@ -191,7 +191,7 @@ function list(lines: string[], start: number, depth: number): [VNode<any>, numbe
       const words = content.splice(0, block < 0 ? content.length : block);
       content.unshift(h("label", null, h("input", { type: "checkbox", disabled: true, checked: task[1] !== " " }), ...words));
     }
-    items.push(h("li", task ? { class: "md-task" } : null, ...content));
+    items.push(h("li", task ? { className: "md-task" } : null, ...content));
   }
   const number = Number.parseInt(first[2]!, 10);
   return [ordered ? h("ol", number === 1 ? null : { start: number }, ...items) : h("ul", null, ...items), i];
@@ -237,9 +237,9 @@ export function safeLink(address: string): string | null {
   }
 }
 
-function link(address: string, children: ComponentChildren): VNode<any> {
+function link(address: string, children: ReactNode): ReactElement {
   const href = safeLink(address);
-  if (!href) return h("span", { class: "md-nolink", title: address.slice(0, 300) }, children);
+  if (!href) return h("span", { className: "md-nolink", title: address.slice(0, 300) }, children);
   return h("a", { href, target: "_blank", rel: "noopener noreferrer" }, children);
 }
 
@@ -350,7 +350,7 @@ function inline(text: string, depth: number): Child[] {
         const label = text.slice(open + 1, close);
         const address = target[1] ?? target[2] ?? "";
         push(image
-          ? h("span", { class: "md-image", title: address.slice(0, 300) }, label || address)
+          ? h("span", { className: "md-image", title: address.slice(0, 300) }, label || address)
           : link(address, inline(label, depth + 1)));
         i = close + 1 + target[0].length;
       } else {

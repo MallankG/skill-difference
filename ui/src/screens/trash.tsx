@@ -1,6 +1,6 @@
 // What was removed, and what happened lately.
 
-import { useEffect } from "preact/hooks";
+import { useEffect } from "react";
 import { call, type Parked } from "../api.ts";
 import { ago, dateTime } from "../lib/format.ts";
 import { Button, Empty, Head, Loaded, Path, Tabs } from "../parts/basics.tsx";
@@ -11,7 +11,7 @@ import { useReloadAfterUndo } from "./cleanup.tsx";
 export function TrashScreen({ part }: { part: string | undefined }) {
   const activity = part === "activity";
   return (
-    <div class="scroll page" data-scroll>
+    <div className="scroll page" data-scroll>
       <Head title={t.nav.trash} about={t.trash.about} />
       <Tabs label={t.nav.trash} value={activity ? "activity" : "trash"} tabs={[
         { id: "trash", label: t.trash.trash, href: "#/trash" },
@@ -58,18 +58,18 @@ function Trash() {
         if (items.length === 0) return <Empty title={t.trash.emptyTitle} text={t.trash.emptyText} />;
         return (
           <>
-            <p class="page-action"><Button icon="trash" onClick={() => deleteForever(items)}>{t.trash.empty(items.length)}</Button></p>
-            <ul class="lines">
+            <p className="mb-3"><Button icon="trash" onClick={() => deleteForever(items)}>{t.trash.empty(items.length)}</Button></p>
+            <ul className="lines framed">
               {items.map((item) => (
                 <li key={item.id}>
                   <div>
                     <strong>{item.label}</strong>
-                    <span class="muted" title={dateTime(item.at)}>{t.trash.deleted(ago(item.at))}</span>
+                    <span className="muted" title={dateTime(item.at)}>{t.trash.deleted(ago(item.at))}</span>
                     {item.items.slice(0, 3).map((place) => <Path key={place.original} path={place.original} />)}
-                    {item.items.length > 3 && <span class="muted">{t.common.andMore(item.items.length - 3)}</span>}
+                    {item.items.length > 3 && <span className="muted">{t.common.andMore(item.items.length - 3)}</span>}
                   </div>
-                  <span class="line-actions">
-                    <Button small onClick={() => restore(item)}>{t.trash.restore}</Button>
+                  <span className="line-actions">
+                    <Button small icon="restore" onClick={() => restore(item)}>{t.trash.restore}</Button>
                     <Button small kind="quiet" onClick={() => deleteForever([item])}>{t.trash.forever}</Button>
                   </span>
                 </li>
@@ -88,7 +88,7 @@ function Activity() {
   return (
     <Loaded data={data} error={error} retry={reload}>
       {(rows) => rows.length === 0 ? <Empty title={t.trash.noActivity} /> : (
-        <ul class="lines activity">
+        <ul className="lines framed activity">
           {rows.map((row, index) => (
             <li key={index}>
               <time title={dateTime(row.at)}>{ago(row.at)}</time>

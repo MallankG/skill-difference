@@ -30,33 +30,20 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## Preact
+## The page
 
-The page is built with [Preact](https://preactjs.com). Its code is inside the files in `ui/dist`.
+The page contains these projects. The full licence texts of all its packages are in [ui/dist/LICENSES.txt](ui/dist/LICENSES.txt).
 
-```text
-The MIT License (MIT)
-
-Copyright (c) 2015-present Jason Miller
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-```
+| Project | What it does here | Licence |
+| --- | --- | --- |
+| [shadcn/ui](https://ui.shadcn.com) | The look and the colours. The components in `ui/src/ui` follow it | MIT |
+| [Radix](https://www.radix-ui.com) | The behaviour of dialogs, menus, lists and switches | MIT |
+| [React](https://react.dev) | Draws the page | MIT |
+| [Tailwind CSS](https://tailwindcss.com), tw-animate-css, tailwind-merge | Styles | MIT |
+| [Lucide](https://lucide.dev) | Icons | ISC |
+| [cmdk](https://cmdk.paco.me) | The field to go to any skill or screen | MIT |
+| clsx, class-variance-authority | Class names | MIT, Apache-2.0 |
+| [Geist and Geist Mono](https://vercel.com/font) by Vercel | Fonts | OFL-1.1 |
 
 ## Rust libraries
 

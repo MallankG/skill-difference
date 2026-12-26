@@ -1,6 +1,6 @@
 // The first screen: every skill, who has it, and quick ways to act on many.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { checkUpdates, deleteSkills, deploy, exportSkills, label, switchOff, updateSkills } from "../actions.ts";
 import type { AgentRow, SkillRow } from "../api.ts";
 import {
@@ -8,6 +8,7 @@ import {
   type Filters, type ListItem, type SortKey, type Status,
 } from "../lib/filter.ts";
 import { ago, bytes, compact, number } from "../lib/format.ts";
+import { cn } from "../lib/utils.ts";
 import { PickAgentsDialog } from "../parts/agent-picker.tsx";
 import { Button, Check, Empty, Head, Loading, Note, Path, Select, TextField } from "../parts/basics.tsx";
 import { Dialog } from "../parts/dialog.tsx";
@@ -18,6 +19,10 @@ import { useWidth, VirtualList } from "../parts/virtual.tsx";
 import { go, href } from "../router.ts";
 import { getState, reload, reloadAll, setState, useStore } from "../store.ts";
 import { t } from "../text/index.ts";
+import { Badge } from "../ui/badge.tsx";
+import { BOX } from "../ui/checkbox.tsx";
+import { Input, Kbd } from "../ui/input.tsx";
+import { TABS_LIST, TABS_TRIGGER } from "../ui/tabs.ts";
 import { Detail } from "./detail.tsx";
 
 const STATUSES: Status[] = ["all", "problems", "update", "unused", "off", "untagged", "starred"];
@@ -36,9 +41,9 @@ export function SkillsScreen({ open, tab, rest }: { open: string | undefined; ta
   // The list stays beside the detail only when both have enough room.
   const roomy = width / (Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) >= 60;
   return (
-    <div class={`skills${open ? " with-detail" : ""}${roomy ? " beside" : ""}`} ref={boxRef}>
+    <div className={`skills${open ? " with-detail" : ""}${roomy ? " beside" : ""}`} ref={boxRef}>
       {(!open || roomy) && (
-        <div class="scroll skills-list" data-scroll>
+        <div className="scroll skills-list" data-scroll>
           {skills === null ? <FirstLoad /> : <List skills={skills} open={open} />}
         </div>
       )}
@@ -88,27 +93,28 @@ function List({ skills, open }: { skills: SkillRow[]; open: string | undefined }
       </Head>
       {error && <Note tone="danger">{error} <Button small onClick={() => reload("skills")}>{t.common.tryAgain}</Button></Note>}
       {unreadable.length > 0 && (
-        <details class="aside">
+        <details className="aside">
             <summary>{t.skills.unreadable(unreadable.length)}</summary>
-            <ul class="details">
+            <ul className="details">
               {unreadable.map((folder) => <li key={folder.path}><Path path={folder.path} /> {folder.reason}</li>)}
             </ul>
           </details>
       )}
 
-      <div class="toolbar" data-sticky>
-        <div class="toolbar-line">
-          <label class="search">
+      <div className="toolbar" data-sticky>
+        <div className="toolbar-line">
+          <label className="search">
             <Icon name="search" />
-            <span class="hidden-text">{t.skills.search}</span>
-            <input
+            <span className="sr-only">{t.skills.search}</span>
+            <Input
               id="skill-search"
+              className="h-8 px-8"
               type="search"
               placeholder={t.skills.search}
               value={filters.search}
-              autocomplete="off"
-              spellcheck={false}
-              onInput={(event) => setFilters({ search: event.currentTarget.value })}
+              autoComplete="off"
+              spellCheck={false}
+              onChange={(event) => setFilters({ search: event.currentTarget.value })}
               onKeyDown={(event) => {
                 if (event.key === "Escape" && filters.search) {
                   event.preventDefault();
@@ -120,21 +126,16 @@ function List({ skills, open }: { skills: SkillRow[]; open: string | undefined }
                 }
               }}
             />
-            <kbd aria-hidden="true">/</kbd>
+            <Kbd aria-hidden="true">/</Kbd>
           </label>
-          <button
-            type="button"
-            class="button plain filter-toggle"
-            aria-expanded={showFilters}
-            onClick={() => setShowFilters(!showFilters)}
-          >
-            <span>{t.filter.filters}{extra > 0 ? ` (${extra})` : ""}</span>
-          </button>
-          <div class={`filters${showFilters ? " open" : ""}`}>
+          <Button small className="filter-toggle" aria-expanded={showFilters} onClick={() => setShowFilters(!showFilters)}>
+            {`${t.filter.filters}${extra > 0 ? ` (${extra})` : ""}`}
+          </Button>
+          <div className={`filters${showFilters ? " open" : ""}`}>
             <FilterRow skills={skills} agents={agents} filters={filters} />
           </div>
         </div>
-        <div class="status-line">
+        <div className="status-line">
           <StatusRow skills={skills} filters={filters} unused={unused} />
           <Legend agents={agents} codes={codes} />
         </div>
@@ -156,7 +157,7 @@ function List({ skills, open }: { skills: SkillRow[]; open: string | undefined }
           <Table items={items} ids={ids} agents={agents} codes={codes} selected={selected} open={open} width={width} />
         </div>
       )}
-      <p class="hidden-text" role="status">{t.skills.count(found.length)}</p>
+      <p className="sr-only" role="status">{t.skills.count(found.length)}</p>
       <SelectionBar ids={ids} />
     </>
   );
@@ -191,10 +192,10 @@ function StatusRow({ skills, filters, unused }: { skills: SkillRow[]; filters: F
   const counts = useMemo(() => STATUSES.map((status) =>
     [status, skills.filter((skill) => matchesStatus(skill, status, unused)).length] as const), [skills, unused]);
   return (
-    <div class="statuses" role="group" aria-label={t.filter.status}>
+    <div className={cn("statuses", TABS_LIST)} role="group" aria-label={t.filter.status}>
       {counts.filter(([status, count]) => count > 0 || status === "all" || status === filters.status).map(([status, count]) => (
-        <button key={status} type="button" aria-pressed={filters.status === status} class={status} onClick={() => setFilters({ status })}>
-          {t.filter.statuses[status]} <span class="count">{number(count)}</span>
+        <button key={status} type="button" aria-pressed={filters.status === status} className={cn(TABS_TRIGGER, status)} onClick={() => setFilters({ status })}>
+          {t.filter.statuses[status]} <span className="count">{number(count)}</span>
         </button>
       ))}
     </div>
@@ -205,7 +206,7 @@ function StatusRow({ skills, filters, unused }: { skills: SkillRow[]; filters: F
 
 type Layout = "wide" | "compact" | "narrow";
 const GROUP_HEIGHT = 2.25;
-const ROW_HEIGHT: Record<Layout, number> = { wide: 3.125, compact: 3.125, narrow: 4.75 };
+const ROW_HEIGHT: Record<Layout, number> = { wide: 3.5, compact: 3.5, narrow: 5 };
 
 function Table(props: {
   items: ListItem[];
@@ -318,30 +319,30 @@ function Table(props: {
   return (
     <div
       ref={table}
-      class={`table ${layout}`}
-      style={{ "--marks": `${agents.length * 1.75 + (hidden.length > 0 ? 1.75 : 0)}rem` }}
+      className={`table ${layout}`}
+      style={{ "--marks": `${agents.length * 1.75 + (hidden.length > 0 ? 1.75 : 0)}rem` } as CSSProperties}
       role="grid"
       aria-label={t.nav.skills}
       aria-multiselectable="true"
       aria-rowcount={items.length + 1}
       onKeyDown={onKeyDown}
-      onFocusIn={(event) => (hadFocus.current = (event.target as HTMLElement).classList.contains("row"))}
-      onFocusOut={(event) => {
+      onFocus={(event) => (hadFocus.current = (event.target as HTMLElement).classList.contains("row"))}
+      onBlur={(event) => {
         if (event.relatedTarget) hadFocus.current = false;
       }}
     >
-      <div class="table-head" role="row" aria-rowindex={1}>
-        <span role="columnheader" class="cell-check">
+      <div className="table-head" role="row" aria-rowindex={1}>
+        <span role="columnheader" className="cell-check">
           <Check on={allOn} some={selected.size > 0} hideLabel label={t.skills.selectAll}
             onChange={(on) => select(on ? ids : [])} />
         </span>
-        <span role="columnheader" class="cell-name">{t.skills.name}</span>
-        <span role="columnheader" class="cell-marks">
+        <span role="columnheader" className="cell-name">{t.skills.name}</span>
+        <span role="columnheader" className="cell-marks">
           <MarkHeads agents={agents} codes={props.codes} />
         </span>
-        <span role="columnheader" class="cell-used">{t.skills.lastUsed}</span>
-        <span role="columnheader" class="cell-runs">{t.skills.runs}</span>
-        <span role="columnheader" class="cell-cost" title={t.skills.costHint}>{t.skills.cost}</span>
+        <span role="columnheader" className="cell-used">{t.skills.lastUsed}</span>
+        <span role="columnheader" className="cell-runs">{t.skills.runs}</span>
+        <span role="columnheader" className="cell-cost" title={t.skills.costHint}>{t.skills.cost}</span>
       </div>
       <VirtualList
         items={items}
@@ -349,8 +350,8 @@ function Table(props: {
         keep={indexOf(active)}
         reveal={reveal}
         render={(item, index, top, size) => item.kind === "group" ? (
-          <div key={`group ${item.key}`} class="group-row" role="row" aria-rowindex={index + 2} style={{ top: `${top}px`, height: `${size}px` }}>
-            <span role="gridcell">{groupName(item.key)} <span class="count">{number(item.count)}</span></span>
+          <div key={`group ${item.key}`} className="group-row" role="row" aria-rowindex={index + 2} style={{ top: `${top}px`, height: `${size}px` }}>
+            <span role="gridcell">{groupName(item.key)} <span className="count">{number(item.count)}</span></span>
           </div>
         ) : (
           <Row
@@ -396,7 +397,7 @@ function Row(props: {
   const more = props.hidden.filter((agent) => skill.agents.includes(agent.id));
   return (
     <div
-      class={`row${props.chosen ? " chosen" : ""}${props.open ? " open" : ""}${skill.off_id ? " is-off" : ""}`}
+      className={`row${props.chosen ? " chosen" : ""}${props.open ? " open" : ""}${skill.off_id ? " is-off" : ""}`}
       role="row"
       aria-rowindex={props.index + 2}
       aria-selected={props.chosen}
@@ -416,37 +417,39 @@ function Row(props: {
     >
       <span
         role="gridcell"
-        class="cell-check"
+        className="cell-check"
         onClick={(event) => props.onCheck(event.shiftKey)}
       >
-        <span class="box" role="checkbox" aria-checked={props.chosen} aria-label={t.skills.select(skill.name)} />
+        <span className={cn(BOX, "grid place-content-center")} role="checkbox" data-state={props.chosen ? "checked" : "unchecked"} aria-checked={props.chosen} aria-label={t.skills.select(skill.name)}>
+          {props.chosen && <Icon name="check" className="size-3.5" />}
+        </span>
       </span>
-      <span role="gridcell" class="cell-name">
-        <span class="row-title">
+      <span role="gridcell" className="cell-name">
+        <span className="row-title">
           <strong>{skill.name}</strong>
           <Badges skill={skill} />
           <button
             type="button"
             tabIndex={-1}
-            class={`star${skill.starred ? " on" : ""}`}
+            className={`star${skill.starred ? " on" : ""}`}
             aria-label={skill.starred ? t.skills.unstar(skill.name) : t.skills.star(skill.name)}
             onClick={() => label([skill.id], { starred: !skill.starred })}
           >
             <Icon name="star" filled={skill.starred} />
           </button>
         </span>
-        <span class="row-about">{skill.description ?? t.skills.noDescription}</span>
+        <span className="row-about">{skill.description ?? t.skills.noDescription}</span>
       </span>
-      <span role="gridcell" class="cell-marks">
+      <span role="gridcell" className="cell-marks">
         <Marks skill={skill} agents={props.agents} codes={props.codes} />
         {props.hidden.length > 0 && (
-          <span class="more-agents" title={more.map((agent) => agent.name).join(", ")}>
+          <span className="more-agents" title={more.map((agent) => agent.name).join(", ")}>
             {more.length > 0 ? `+${more.length}` : ""}
           </span>
         )}
       </span>
       <UsedCell skill={skill} />
-      <span role="gridcell" class="cell-cost" title={t.skills.costFull(number(skill.cost.always), number(skill.cost.on_use))}>
+      <span role="gridcell" className="cell-cost" title={t.skills.costFull(number(skill.cost.always), number(skill.cost.on_use))}>
         {compact(skill.cost.always)}
       </span>
     </div>
@@ -458,15 +461,15 @@ function UsedCell({ skill }: { skill: SkillRow }) {
   if (usage.quality === "none") {
     return (
       <>
-        <span role="gridcell" class="cell-used muted" title={t.usage.noDataHint}>{t.usage.noData}</span>
-        <span role="gridcell" class="cell-runs muted" aria-label={t.usage.noData}>–</span>
+        <span role="gridcell" className="cell-used muted" title={t.usage.noDataHint}>{t.usage.noData}</span>
+        <span role="gridcell" className="cell-runs muted" aria-label={t.usage.noData}>–</span>
       </>
     );
   }
   return (
     <>
-      <span role="gridcell" class="cell-used">{ago(usage.last_at) || t.usage.never}</span>
-      <span role="gridcell" class="cell-runs" title={usage.quality === "estimate" ? t.usage.estimate : undefined}>
+      <span role="gridcell" className="cell-used">{ago(usage.last_at) || t.usage.never}</span>
+      <span role="gridcell" className="cell-runs" title={usage.quality === "estimate" ? t.usage.estimate : undefined}>
         {usage.quality === "estimate" && usage.runs > 0 ? "~" : ""}{compact(usage.runs)}
       </span>
     </>
@@ -477,12 +480,12 @@ export function Badges({ skill }: { skill: SkillRow }) {
   return (
     <>
       {skill.problems.length > 0 && (
-        <span class="badge problem" title={skill.problems.map((problem) => problemText(problem.kind)).join("\n")}>
+        <Badge variant="warning" title={skill.problems.map((problem) => problemText(problem.kind)).join("\n")}>
           <Icon name="warning" />{t.skills.problem}
-        </span>
+        </Badge>
       )}
-      {hasUpdate(skill) && <span class="badge update">{t.skills.update}</span>}
-      {skill.off_id && <span class="badge off">{t.skills.off}</span>}
+      {hasUpdate(skill) && <Badge variant="success">{t.skills.update}</Badge>}
+      {skill.off_id && <Badge variant="outline">{t.skills.off}</Badge>}
     </>
   );
 }
@@ -506,12 +509,12 @@ function SelectionBar({ ids }: { ids: string[] }) {
     return skill !== undefined && hasUpdate(skill);
   });
   return (
-    <div class="selection-bar" role="region" aria-label={t.skills.selection}>
+    <div className="selection-bar" role="region" aria-label={t.skills.selection}>
       <p>
         <strong>{t.skills.selected(count)}</strong>
-        {outside > 0 && <span class="muted"> {t.skills.notShown(outside)}</span>}
+        {outside > 0 && <span className="muted"> {t.skills.notShown(outside)}</span>}
       </p>
-      <div class="selection-actions">
+      <div className="selection-actions">
         <Button icon="plus" onClick={() => setDialog("agents")}>{t.skills.addToAgents}</Button>
         <Button icon="off" onClick={() => switchOff(chosen)}>{t.skills.switchOff}</Button>
         <Button icon="tag" onClick={() => setDialog("tag")}>{t.skills.tag}</Button>
@@ -562,7 +565,7 @@ function TagDialog({ ids, onClose }: { ids: string[]; onClose: () => void }) {
     >
       <TextField autoFocus label={t.skills.newTags} hint={t.skills.newTagsHint} value={text} onInput={setText} />
       {all.length > 0 && (
-        <fieldset class="tag-list">
+        <fieldset className="tag-list">
           <legend>{t.skills.yourTags}</legend>
           {all.map((tag) => {
             const count = start(tag);

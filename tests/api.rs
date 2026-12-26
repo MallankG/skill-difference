@@ -78,7 +78,7 @@ impl World {
         let _ = stream.write_all(request.as_bytes());
         let mut bytes = Vec::new();
         let _ = stream.read_to_end(&mut bytes);
-        let text = String::from_utf8(bytes).unwrap();
+        let text = String::from_utf8_lossy(&bytes);
         let (head, body) = text.split_once("\r\n\r\n").unwrap();
         let status = head.split(' ').nth(1).unwrap().parse().unwrap();
         Answer { status, head: head.to_lowercase(), body: body.to_string() }
@@ -190,7 +190,14 @@ fn the_page_comes_with_strict_headers() {
     let world = World::new();
     let host = format!("127.0.0.1:{}", world.port);
     let get = |path: &str| world.raw(&format!("GET {path}"), &[("Host", &host)], "");
-    for (path, kind) in [("/", "html"), ("/app.js", "javascript"), ("/app.css", "css")] {
+    let files = [
+        ("/", "html"),
+        ("/app.js", "javascript"),
+        ("/app.css", "css"),
+        ("/geist.woff2", "woff2"),
+        ("/geist-mono.woff2", "woff2"),
+    ];
+    for (path, kind) in files {
         let answer = get(path);
         assert_eq!(answer.status, 200);
         assert!(answer.body.len() > 100);
@@ -208,6 +215,15 @@ fn the_page_comes_with_strict_headers() {
         }
         assert!(!answer.head.contains("unsafe"));
     }
+    // The page's own style tags need a random word that is never the same.
+    let nonce = |answer: &Answer| {
+        let (_, rest) = answer.head.split_once("'nonce-").unwrap();
+        rest.split_once('\'').unwrap().0.to_string()
+    };
+    let (first, second) = (get("/"), get("/"));
+    assert!(first.body.contains(&format!("content=\"{}\"", nonce(&first))));
+    assert!(!first.body.contains("STYLE_NONCE"));
+    assert_ne!(nonce(&first), nonce(&second));
     assert_eq!(get("/../Cargo.toml").status, 404);
     assert_eq!(get("/data.sqlite").status, 404);
 }

@@ -1,15 +1,17 @@
 // The agents on this computer, and what is really in each one.
 
-import { useMemo, useState } from "preact/hooks";
+import { useMemo, useState } from "react";
 import { call, type AgentRow } from "../api.ts";
 import { countBy } from "../lib/filter.ts";
-import { Button, CopyButton, Empty, Field, Head, Loading, MoveButtons, moved, Path, Switch, TextField } from "../parts/basics.tsx";
+import { Button, CopyButton, Empty, Field, Head, Loading, MoveButtons, moved, Path, Section, Switch, TextField } from "../parts/basics.tsx";
 import { Dialog } from "../parts/dialog.tsx";
 import { Icon } from "../parts/icons.tsx";
 import { Mark, useCodes } from "../parts/marks.tsx";
 import { go, href } from "../router.ts";
 import { change, getState, messageOf, setState, useStore } from "../store.ts";
 import { t } from "../text/index.ts";
+import { Badge } from "../ui/badge.tsx";
+import { Input } from "../ui/input.tsx";
 import { skillHref } from "./skills.tsx";
 
 export function AgentsScreen({ id }: { id: string | undefined }) {
@@ -19,7 +21,7 @@ export function AgentsScreen({ id }: { id: string | undefined }) {
   const [adding, setAdding] = useState(false);
   const [search, setSearch] = useState("");
   const counts = useMemo(() => countBy(skills ?? [], (skill) => skill.agents), [skills]);
-  if (agents === null) return <div class="scroll page" data-scroll><Loading /></div>;
+  if (agents === null) return <div className="scroll page" data-scroll><Loading /></div>;
   const chosen = agents.find((agent) => agent.id === id);
   if (id) return <AgentPage key={id} agent={chosen} />;
 
@@ -33,34 +35,34 @@ export function AgentsScreen({ id }: { id: string | undefined }) {
   }, ["agents"]);
 
   return (
-    <div class="scroll page" data-scroll>
+    <div className="scroll page" data-scroll>
       <Head title={t.nav.agents} about={t.agents.about}>
         <Button icon="plus" onClick={() => setAdding(true)}>{t.agents.addCustom}</Button>
       </Head>
       {installed.length === 0 ? <Empty title={t.agents.noneTitle} text={t.agents.noneText} /> : (
-        <ul class="agent-list">
+        <ul className="lines framed agent-list">
           {installed.map((agent, index) => (
-            <li key={agent.id} class={agent.enabled ? "" : "disabled"}>
+            <li key={agent.id} className={agent.enabled ? "" : "is-off"}>
               <Mark code={codes.get(agent.id) ?? ""} state={agent.enabled ? "link" : "off"} />
-              <div class="agent-main">
+              <div className="agent-main">
                 <a href={href("agents", agent.id)}>{agent.name}</a>
-                {agent.custom && <span class="badge">{t.agents.custom}</span>}
+                {agent.custom && <Badge variant="outline">{t.agents.custom}</Badge>}
                 <Path path={agent.skills_dir} />
               </div>
-              <span class="agent-count">{t.skills.count(counts.get(agent.id) ?? 0)}</span>
-              <span class="agent-usage muted">{t.agents.usage[agent.usage]}</span>
+              <span className="agent-count muted">{t.skills.count(counts.get(agent.id) ?? 0)}</span>
+              <Badge className="agent-usage" variant={agent.usage === "none" ? "outline" : "secondary"}>{t.agents.usage[agent.usage]}</Badge>
               <Switch on={agent.enabled} hideLabel label={t.agents.show(agent.name)} title={t.agents.showHint} onChange={(on) => enable(agent, on)} />
               <MoveButtons name={agent.name} first={index === 0} last={index === installed.length - 1} move={(by) => move(index, by)} />
             </li>
           ))}
         </ul>
       )}
-      <details class="block others" open={installed.length === 0}>
+      <details className="others" open={installed.length === 0}>
         <summary><Icon name="next" /><h2>{t.agents.notFound(agents.length - installed.length)}</h2></summary>
-        <p class="muted">{t.agents.notFoundText}</p>
-        <input class="input" type="search" aria-label={t.agents.search} placeholder={t.agents.search} value={search}
-          onInput={(event) => setSearch(event.currentTarget.value)} />
-        <ul class="other-agents">
+        <p className="muted">{t.agents.notFoundText}</p>
+        <Input className="max-w-xs" type="search" aria-label={t.agents.search} placeholder={t.agents.search} value={search}
+          onChange={(event) => setSearch(event.currentTarget.value)} />
+        <ul className="other-agents">
           {others.map((agent) => (
             <li key={agent.id}><a href={href("agents", agent.id)}>{agent.name}</a> <Path path={agent.skills_dir} /></li>
           ))}
@@ -85,7 +87,7 @@ function AgentPage({ agent }: { agent: AgentRow | undefined }) {
     skill.locations.filter((place) => agent && place.agents.includes(agent.id)).map((place) => ({ skill, place }))), [skills, agent]);
   if (!agent) {
     return (
-      <div class="scroll page" data-scroll>
+      <div className="scroll page" data-scroll>
         <Empty title={t.agents.unknown}><Button onClick={() => go("agents")}>{t.agents.all}</Button></Empty>
       </div>
     );
@@ -106,41 +108,42 @@ function AgentPage({ agent }: { agent: AgentRow | undefined }) {
     .map((origin) => ({ origin, items: places.filter(({ place }) => place.origin === origin) }))
     .filter(({ items }) => items.length > 0);
   return (
-    <div class="scroll page" data-scroll>
-      <a class="crumb" href="#/agents"><Icon name="back" />{t.nav.agents}</a>
+    <div className="scroll page" data-scroll>
+      <a className="crumb" href="#/agents"><Icon name="back" />{t.nav.agents}</a>
       <Head title={agent.name} about={agent.installed ? undefined : t.agents.notInstalled}>
         {agent.custom && <Button icon="trash" onClick={remove}>{t.agents.delete}</Button>}
         <Button onClick={() => setEditing(true)}>{t.agents.edit}</Button>
       </Head>
+      <Section>
       <Switch on={agent.enabled} label={t.agents.show(agent.name)} onChange={(on) => enable(agent, on)} />
-      <dl class="facts">
+      <dl className="facts">
         <div><dt>{t.agents.skillsFolder}</dt><dd><Path path={agent.skills_dir} /> <CopyButton text={agent.skills_dir} /></dd></div>
-        <div><dt>{t.agents.projectFolder}</dt><dd>{agent.project_dir ? <Path path={agent.project_dir} /> : <span class="muted">{t.agents.noProjectFolder}</span>}</dd></div>
+        <div><dt>{t.agents.projectFolder}</dt><dd>{agent.project_dir ? <Path path={agent.project_dir} /> : <span className="muted">{t.agents.noProjectFolder}</span>}</dd></div>
         {agent.also_reads.length > 0 && (
           <div><dt>{t.agents.alsoReads}</dt><dd>{agent.also_reads.map((path) => <Path key={path} path={path} />)}</dd></div>
         )}
         <div><dt>{t.nav.usage}</dt><dd>{t.agents.usage[agent.usage]}</dd></div>
         {agent.mcp && <div><dt>MCP</dt><dd><a href={href("mcp", agent.id)}>{t.agents.seeMcp}</a></dd></div>}
       </dl>
+      </Section>
       {skills === null ? <Loading /> : byOrigin.length === 0 ? (
         <Empty title={t.agents.emptyTitle(agent.name)} text={t.agents.emptyText}>
           <Button onClick={() => go("skills")}>{t.nav.skills}</Button>
         </Empty>
       ) : byOrigin.map(({ origin, items }) => (
-        <section key={origin} class="block">
-          <h2>{t.agents.origins[origin]} <span class="count">{items.length}</span></h2>
-          <ul class="lines">
+        <Section key={origin} flush title={<>{t.agents.origins[origin]} <span className="count">{items.length}</span></>}>
+          <ul className="lines">
             {items.map(({ skill, place }) => (
               <li key={place.path}>
                 <div>
                   <a href={skillHref(skill.id)}><strong>{skill.name}</strong></a>
                   <Path path={place.path} />
                 </div>
-                <span class="muted">{origin === "plugin" ? t.presence.plugin : place.is_link ? t.presence.link : t.presence.copy}</span>
+                <Badge variant={place.is_link ? "success" : "secondary"}>{origin === "plugin" ? t.presence.plugin : place.is_link ? t.presence.link : t.presence.copy}</Badge>
               </li>
             ))}
           </ul>
-        </section>
+        </Section>
       ))}
       {editing && <EditAgentDialog agent={agent} onClose={() => setEditing(false)} />}
     </div>
@@ -188,9 +191,9 @@ function EditAgentDialog({ agent, onClose }: { agent: AgentRow; onClose: () => v
         ) : undefined} />
       <TextField mono label={t.agents.projectFolder} hint={t.agents.projectFolderHint} value={projectDir} onInput={setProjectDir} />
       <Field label={t.agents.code} hint={t.agents.codeHint}>
-        {(id, hint) => <input id={id} aria-describedby={hint} class="input short" maxLength={2} value={icon} onInput={(event) => setIcon(event.currentTarget.value)} />}
+        {(id, hint) => <Input id={id} aria-describedby={hint} className="w-16" maxLength={2} value={icon} onChange={(event) => setIcon(event.currentTarget.value)} />}
       </Field>
-      {error && <p class="error" role="alert">{error}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
     </Dialog>
   );
 }
@@ -232,7 +235,7 @@ function CustomAgentDialog({ onClose }: { onClose: () => void }) {
       <TextField autoFocus required label={t.common.name} value={name} onInput={setName} />
       <TextField mono required label={t.agents.skillsFolder} placeholder="~/.my-agent/skills" value={skillsDir} onInput={setSkillsDir} />
       <TextField mono label={t.agents.projectFolder} hint={t.agents.projectFolderHint} placeholder=".my-agent/skills" value={projectDir} onInput={setProjectDir} />
-      {error && <p class="error" role="alert">{error}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
     </Dialog>
   );
 }

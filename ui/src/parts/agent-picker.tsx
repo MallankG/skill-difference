@@ -1,11 +1,11 @@
 // Chooses agents, for this whole computer or for one project.
 
-import { useState } from "preact/hooks";
-import type { ComponentChildren } from "preact";
+import { useState } from "react";
+import type { ReactNode } from "react";
 import type { Mode, Target } from "../api.ts";
 import { useStore } from "../store.ts";
 import { t } from "../text/index.ts";
-import { Button, Check, Choice, Field, Select } from "./basics.tsx";
+import { Button, Check, Choice, Field, Group, Select } from "./basics.tsx";
 import { Dialog } from "./dialog.tsx";
 import { Mark, useCodes } from "./marks.tsx";
 
@@ -42,9 +42,9 @@ export function AgentPicker(props: { picked: Picked; onChange: (picked: Picked) 
   // Some agents have no known folder inside projects.
   const usable = picked.project ? shown.filter((agent) => agent.project_dir !== null) : shown;
   const all = usable.length > 0 && usable.every((agent) => picked.agents.includes(agent.id));
-  if (shown.length === 0) return <p class="muted">{t.agents.noneInstalled}</p>;
+  if (shown.length === 0) return <p className="muted">{t.agents.noneInstalled}</p>;
   return (
-    <div class="picker">
+    <div className="picker">
       <fieldset>
         <legend>{t.picker.agents}</legend>
         <Check
@@ -53,7 +53,7 @@ export function AgentPicker(props: { picked: Picked; onChange: (picked: Picked) 
           label={t.picker.all}
           onChange={(on) => onChange({ ...picked, agents: on ? usable.map((agent) => agent.id) : [] })}
         />
-        <div class="picker-agents">
+        <div className="picker-agents">
           {usable.map((agent) => {
             const on = picked.agents.includes(agent.id);
             return (
@@ -87,16 +87,14 @@ export function AgentPicker(props: { picked: Picked; onChange: (picked: Picked) 
         </Field>
       )}
       {!props.noMode && (
-        <div class="field">
-          <span class="field-label">{t.picker.how}</span>
+        <Group label={t.picker.how} hint={(picked.mode ?? mode) === "link" ? t.picker.linkHint : t.picker.copyHint}>
           <Choice
             label={t.picker.how}
             value={picked.mode ?? mode}
             options={[{ value: "link", label: t.picker.link }, { value: "copy", label: t.picker.copy }]}
             onChange={(next) => onChange({ ...picked, mode: next as Mode })}
           />
-          <p class="hint">{(picked.mode ?? mode) === "link" ? t.picker.linkHint : t.picker.copyHint}</p>
-        </div>
+        </Group>
       )}
     </div>
   );
@@ -105,7 +103,7 @@ export function AgentPicker(props: { picked: Picked; onChange: (picked: Picked) 
 export function PickAgentsDialog(props: {
   title: string;
   action: (agents: number) => string;
-  children?: ComponentChildren;
+  children?: ReactNode;
   danger?: boolean;
   noMode?: boolean;
   onClose: () => void;

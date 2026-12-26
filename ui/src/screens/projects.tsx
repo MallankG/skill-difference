@@ -1,12 +1,13 @@
 // Projects: skills that live inside project folders, compared to the library.
 
-import { useState } from "preact/hooks";
+import { useState } from "react";
 import { call, type Project, type ProjectSkill } from "../api.ts";
-import { Button, Check, Choice, Empty, Head, Loading, MoveButtons, moved, Note, Path, TextField } from "../parts/basics.tsx";
+import { Button, Check, Choice, Empty, Group, Head, Loading, MoveButtons, moved, Note, Path, Section, TextField } from "../parts/basics.tsx";
 import { Dialog } from "../parts/dialog.tsx";
 import { Mark, useCodes } from "../parts/marks.tsx";
 import { change, messageOf, reload, say, setState, useStore, withConfirm } from "../store.ts";
 import { t } from "../text/index.ts";
+import { Badge } from "../ui/badge.tsx";
 import { skillHref } from "./skills.tsx";
 
 export function ProjectsScreen() {
@@ -19,7 +20,7 @@ export function ProjectsScreen() {
     return null;
   }, ["projects"]);
   return (
-    <div class="scroll page" data-scroll>
+    <div className="scroll page" data-scroll>
       <Head title={t.nav.projects} about={t.projects.about}>
         <Button icon="search" onClick={() => setDialog("find")}>{t.projects.find}</Button>
         <Button kind="main" icon="plus" onClick={() => setDialog("add")}>{t.projects.add}</Button>
@@ -29,7 +30,7 @@ export function ProjectsScreen() {
           <Button onClick={() => setDialog("find")}>{t.projects.find}</Button>
         </Empty>
       ) : (
-        <ul class="cards">
+        <ul className="cards">
           {projects.map((project, index) => (
             <ProjectView key={project.id} project={project} first={index === 0} last={index === projects.length - 1} move={(by) => move(index, by)} />
           ))}
@@ -61,33 +62,32 @@ function ProjectView({ project, first, last, move }: { project: Project; first: 
   const skills = [...project.skills].sort((a, b) => order[a.status] - order[b.status] || a.name.localeCompare(b.name));
   return (
     <li>
-      <div class="block-head">
-        <div>
-          <h2>{project.name} {project.kind === "linked" && <span class="badge">{t.projects.linked}</span>}</h2>
-          <Path path={project.path} />
-        </div>
-        <span class="line-actions">
+      <Section
+        flush={project.exists && skills.length > 0}
+        title={<>{project.name} {project.kind === "linked" && <Badge variant="outline">{t.projects.linked}</Badge>}</>}
+        about={<Path path={project.path} />}
+        actions={<>
           <MoveButtons name={project.name} first={first} last={last} move={move} />
           <Button small kind="quiet" icon="close" label={t.projects.remove(project.name)} onClick={remove} />
-        </span>
-      </div>
-      {!project.exists ? <Note tone="warning">{t.projects.missing}</Note> : skills.length === 0 ? <p class="muted">{t.projects.empty}</p> : (
-        <ul class="lines project-skills">
+        </>}
+      >
+      {!project.exists ? <Note tone="warning">{t.projects.missing}</Note> : skills.length === 0 ? <p className="muted">{t.projects.empty}</p> : (
+        <ul className="lines project-skills">
           {skills.map((skill) => {
             const id = `lib:${skill.slug}`;
             return (
-              <li key={skill.path} class={skill.status}>
+              <li key={skill.path} className={skill.status}>
                 <div>
                   {skill.slug && byId.has(id) ? <a href={skillHref(id)}><strong>{skill.name}</strong></a> : <strong>{skill.name}</strong>}
-                  <span class="marks">
+                  <span className="marks">
                     {skill.agents.map((agent) => (
                       <Mark key={agent} code={codes.get(agent) ?? "?"} state={skill.status === "same" ? "copy" : "differs"}
                         title={agents.find((item) => item.id === agent)?.name} />
                     ))}
                   </span>
                 </div>
-                <span class="project-status">{t.projects.statuses[skill.status]}</span>
-                <span class="line-actions">
+                <Badge variant={skill.status === "same" || skill.status === "project_only" ? "secondary" : "warning"}>{t.projects.statuses[skill.status]}</Badge>
+                <span className="line-actions">
                   {skill.status !== "same" && skill.status !== "library_newer" && (
                     <Button small onClick={() => copy(skill, "pull")}>{t.projects.pull}</Button>
                   )}
@@ -100,6 +100,7 @@ function ProjectView({ project, first, last, move }: { project: Project; first: 
           })}
         </ul>
       )}
+      </Section>
     </li>
   );
 }
@@ -133,13 +134,11 @@ function AddProject({ onClose }: { onClose: () => void }) {
     >
       <TextField autoFocus mono required label={t.common.folder} placeholder="~/code/my-app" value={path} onInput={setPath} />
       <TextField label={t.projects.nameOptional} value={name} onInput={setName} />
-      <div class="field">
-        <span class="field-label">{t.projects.kind}</span>
+      <Group label={t.projects.kind} hint={kind === "project" ? t.projects.kindProjectHint : t.projects.kindLinkedHint}>
         <Choice label={t.projects.kind} value={kind} onChange={(next) => setKind(next as Project["kind"])}
           options={[{ value: "project", label: t.projects.kindProject }, { value: "linked", label: t.projects.kindLinked }]} />
-        <p class="hint">{kind === "project" ? t.projects.kindProjectHint : t.projects.kindLinkedHint}</p>
-      </div>
-      {error && <p class="error" role="alert">{error}</p>}
+      </Group>
+      {error && <p className="error" role="alert">{error}</p>}
     </Dialog>
   );
 }
@@ -194,9 +193,9 @@ function FindProjects({ onClose }: { onClose: () => void }) {
         setPaths(null);
       }} />
       {paths && (paths.length === 0 ? <p role="status">{t.projects.foundNone}</p> : (
-        <div class="pick-list" role="group" aria-label={t.projects.found(paths.length)}>
+        <div className="pick-list" role="group" aria-label={t.projects.found(paths.length)}>
           {paths.map((path) => (
-            <Check key={path} on={chosen.has(path)} label={<span class="path">{path}</span>} onChange={(on) => {
+            <Check key={path} on={chosen.has(path)} label={<span className="path">{path}</span>} onChange={(on) => {
               const next = new Set(chosen);
               if (on) next.add(path);
               else next.delete(path);
@@ -205,7 +204,7 @@ function FindProjects({ onClose }: { onClose: () => void }) {
           ))}
         </div>
       ))}
-      {error && <p class="error" role="alert">{error}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
     </Dialog>
   );
 }

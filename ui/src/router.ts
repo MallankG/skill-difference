@@ -1,6 +1,6 @@
 // Addresses inside the page: #/skills/lib%3Apdf/files
 
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useState } from "react";
 
 type Guard = () => Promise<boolean>;
 let guard: Guard | null = null;

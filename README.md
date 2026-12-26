@@ -162,7 +162,7 @@ cargo test
 cargo run
 ```
 
-The page is written in TypeScript with Preact. Its finished files are in the repository, so you need Node only to change it. See [how to contribute](CONTRIBUTING.md), [the architecture](docs/ARCHITECTURE.md), [the design rules](docs/DESIGN.md) and [the product idea](docs/PRODUCT.md).
+The page is written in TypeScript with React and [shadcn/ui](https://ui.shadcn.com) components. Its finished files are in the repository, so you need Node only to change it. See [how to contribute](CONTRIBUTING.md), [the architecture](docs/ARCHITECTURE.md), [the design rules](docs/DESIGN.md) and [the product idea](docs/PRODUCT.md).
 
 ## Licence
 

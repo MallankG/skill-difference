@@ -10,7 +10,7 @@ import { spawn } from "node:child_process";
 import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { open } from "./browser.mjs";
+import { choose, LANGUAGES, open } from "./browser.mjs";
 import { makeHome } from "./real-home.mjs";
 
 const program = process.env.PROGRAM ?? fileURLToPath(new URL("../../target/debug/skill-difference", import.meta.url));
@@ -172,7 +172,7 @@ await step("install from a folder, with risks shown first", async () => {
   await page.locator(".preview-item").first().waitFor();
   await picture("install");
   for (const name of ["first-new", "second-new"]) {
-    const box = page.locator(".preview-item", { hasText: name }).locator(".check input").first();
+    const box = page.locator(".preview-item", { hasText: name }).locator(".check [role=checkbox]").first();
     if (!(await box.isChecked())) await box.check();
   }
   await page.locator(".picker").getByLabel("Claude Code").check();
@@ -209,7 +209,7 @@ await step("unused skills come from the logs", async () => {
   // Claude Code deletes logs after 30 days, so nobody can know about 90.
   await page.getByText("Your logs cover only 30 days, not 90.").waitFor();
   assert.equal(await page.getByLabel("Select brainstorming").count(), 0);
-  await page.locator("select").selectOption("30");
+  await choose(page.locator("main").getByRole("combobox"), /^30/);
   await page.getByLabel("Select brainstorming").waitFor();
   assert.equal(await page.getByLabel("Select pdf").count(), 0);
   await picture("unused");
@@ -233,7 +233,7 @@ await step("a preset goes to an agent and back", async () => {
   await dialog.getByRole("button", { name: "Save with 2 skills" }).click();
   await dialog.waitFor({ state: "detached" });
   await button("Add to agents").click();
-  for (const box of await dialog.locator(".picker-agents input").all()) if (await box.isChecked()) await box.uncheck();
+  for (const box of await dialog.locator(".picker-agents [role=checkbox]").all()) if (await box.isChecked()) await box.uncheck();
   await dialog.getByLabel("OpenCode").check();
   await dialog.getByRole("button", { name: "Add to 1 agent" }).click();
   await toast("Added");
@@ -286,17 +286,17 @@ await step("trash: put back, and delete for good", async () => {
 
 await step("settings are kept, and an agent learns the command", async () => {
   await go("settings");
-  await page.locator("select").first().selectOption("es");
+  await choose(page.getByRole("combobox").first(), LANGUAGES.es);
   await page.getByRole("heading", { name: "Ajustes" }).waitFor();
-  await page.locator("select").first().selectOption("en");
+  await choose(page.getByRole("combobox").first(), LANGUAGES.en);
   await page.getByRole("heading", { name: "Settings" }).waitFor();
   await button("Add to agents").click();
-  for (const box of await dialog.locator(".picker-agents input").all()) if (await box.isChecked()) await box.uncheck();
+  for (const box of await dialog.locator(".picker-agents [role=checkbox]").all()) if (await box.isChecked()) await box.uncheck();
   await dialog.getByLabel("Codex").check();
   await dialog.getByRole("button", { name: "Add to 1 agent" }).click();
   await toast("Added to 1 agent");
   assert.ok(text(".codex/skills/manage-skills/SKILL.md").includes("skill-difference"));
-  await page.locator(".block", { hasText: "Let an agent do it" }).scrollIntoViewIfNeeded();
+  await page.locator(".panel", { hasText: "Let an agent do it" }).scrollIntoViewIfNeeded();
   await picture("settings");
 });
 

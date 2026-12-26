@@ -19,7 +19,7 @@ function words(value: unknown): string {
 const tags = (text: string) => elements(renderMarkdown(text)).map((node) => node.type);
 
 const ALLOWED = new Set("p h3 h4 h5 h6 pre code hr br ul ol li blockquote div table thead tbody tr th td label input a span strong em del".split(" "));
-const ATTRIBUTES = new Set("children class tabIndex scope type disabled checked start href target rel title".split(" "));
+const ATTRIBUTES = new Set("children className tabIndex scope type disabled checked start href target rel title".split(" "));
 
 /** Whatever the text says, only these elements, attributes and links may come out. */
 function assertSafe(text: string) {

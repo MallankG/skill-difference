@@ -48,3 +48,11 @@ export async function open(options = {}) {
     },
   };
 }
+
+/** Opens a list and picks the option with these words. */
+export async function choose(box, words) {
+  await box.click();
+  await box.page().getByRole("option", { name: words }).click();
+}
+
+export const LANGUAGES = { en: "English", es: "Español", ko: "한국어", zh: "简体中文", "zh-TW": "繁體中文" };

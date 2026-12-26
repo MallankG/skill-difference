@@ -582,7 +582,7 @@ const api = {
   "service.status": () => service,
   "service.set": ({ on }) => (service = { ...service, on }),
   "activity.list": ({ limit = 100 }) => activity.slice(0, limit),
-  "app.info": () => ({ version: "0.1.0", data_folder: `${HOME}/.skill-difference`, platform: "macos", latest_version: "0.2.0" }),
+  "app.info": () => ({ version: "0.2.0", data_folder: `${HOME}/.skill-difference`, platform: "macos", latest_version: "0.3.0" }),
 };
 
 function copyProject({ id, path, confirm }, to) {
@@ -606,12 +606,12 @@ function copyProject({ id, path, confirm }, to) {
 // ---- The server ----
 
 const HEADERS = {
-  "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:",
+  "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self' 'nonce-mock'; font-src 'self'; connect-src 'self'; img-src 'self' data:",
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "no-referrer",
   "Cache-Control": "no-store",
 };
-const PAGES = { "/": ["index.html", "text/html"], "/index.html": ["index.html", "text/html"], "/app.js": ["app.js", "text/javascript"], "/app.css": ["app.css", "text/css"] };
+const PAGES = { "/": ["index.html", "text/html"], "/index.html": ["index.html", "text/html"], "/app.js": ["app.js", "text/javascript"], "/app.css": ["app.css", "text/css"], "/geist.woff2": ["geist.woff2", "font/woff2"], "/geist-mono.woff2": ["geist-mono.woff2", "font/woff2"] };
 
 const server = createServer(async (request, response) => {
   const send = (status, type, body) => {
@@ -622,6 +622,7 @@ const server = createServer(async (request, response) => {
   if (request.method === "GET") {
     const page = PAGES[pathname];
     const file = page && fileURLToPath(new URL(`../dist/${page[0]}`, import.meta.url));
+    if (page?.[0] === "index.html") return send(200, page[1], readFileSync(file, "utf8").replace("STYLE_NONCE", "mock"));
     return file && existsSync(file) ? send(200, page[1], readFileSync(file)) : send(404, "text/plain", "Not found");
   }
   const json = (status, value) => send(status, "application/json", JSON.stringify(value));

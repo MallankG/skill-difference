@@ -1,5 +1,6 @@
-import { render } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { setNonce } from "get-nonce";
+import { useEffect, useRef, useState } from "react";
+import { createRoot } from "react-dom/client";
 import { call, connect, takeNewKey } from "./api.ts";
 import { hasUpdate } from "./lib/filter.ts";
 import { Palette, SCREENS } from "./palette.tsx";
@@ -20,6 +21,10 @@ import { TrashScreen } from "./screens/trash.tsx";
 import { UsageScreen } from "./screens/usage.tsx";
 import { getState, reload, setState, start, useStore } from "./store.ts";
 import { setLanguage, t } from "./text/index.ts";
+import { Dialog, DialogTitle, SheetContent } from "./ui/dialog.tsx";
+import { Badge } from "./ui/badge.tsx";
+import { Kbd } from "./ui/input.tsx";
+import { OWN_KEYS } from "./lib/utils.ts";
 import "./css/app.css";
 
 function App() {
@@ -47,7 +52,7 @@ function App() {
         if (!getState().question) setState({ palette: !getState().palette });
         return;
       }
-      const typing = (event.target as HTMLElement).closest?.("input, textarea, select, dialog");
+      const typing = (event.target as HTMLElement).closest?.(OWN_KEYS);
       if (event.key === "/" && !typing && !event.ctrlKey && !event.metaKey && !event.altKey) {
         event.preventDefault();
         if (location.hash !== "#/skills" && !document.getElementById("skill-search")) location.hash = "#/skills";
@@ -79,59 +84,75 @@ function App() {
   const blocked = connection !== "ok";
   return (
     <>
-      <div class="app" key={language} inert={blocked} hidden={blocked}>
-        <a class="skip" href="#main" onClick={(event) => {
+      <div className="app" key={language} inert={blocked} hidden={blocked}>
+        <a className="skip" href="#main" onClick={(event) => {
           event.preventDefault();
           main.current?.focus();
         }}>{t.common.skip}</a>
-        <header class="topbar">
-          <button type="button" class="button quiet only-icon" aria-expanded={menu} aria-controls="nav" aria-label={t.common.menu} onClick={() => setMenu(!menu)}>
-            <Icon name={menu ? "close" : "menu"} />
-          </button>
-          <Logo /><strong>Skill Difference</strong>
-          <button type="button" class="button quiet only-icon" aria-label={t.palette.title} onClick={() => setState({ palette: true })}><Icon name="search" /></button>
+        <header className="topbar">
+          <Button kind="quiet" icon="menu" aria-expanded={menu} label={t.common.menu} onClick={() => setMenu(true)} />
+          <strong>Skill Difference</strong>
+          <Button kind="quiet" icon="search" label={t.palette.title} onClick={() => setState({ palette: true })} />
         </header>
-        <Navigation screen={screen} open={menu} onClose={() => setMenu(false)} />
+        <aside className="sidebar"><Navigation screen={screen} /></aside>
         <main id="main" ref={main} tabIndex={-1}>
           <Screen parts={parts} />
         </main>
+        <Dialog open={menu} onOpenChange={setMenu}>
+          <SheetContent aria-describedby={undefined}>
+            <DialogTitle className="sr-only">{t.common.menu}</DialogTitle>
+            <Navigation screen={screen} onChoose={() => setMenu(false)} />
+          </SheetContent>
+        </Dialog>
         <Palette />
+        <QuestionDialog />
+        <Toasts />
+        <div id="layer" />
       </div>
-      <QuestionDialog />
-      <Toasts />
       {blocked && <Blocked kind={connection} />}
     </>
   );
 }
 
-function Navigation({ screen, open, onClose }: { screen: string; open: boolean; onClose: () => void }) {
+function Navigation({ screen, onChoose }: { screen: string; onChoose?: () => void }) {
   const skills = useStore((state) => state.skills) ?? [];
+  const version = useStore((state) => state.info?.version);
   const updates = skills.filter(hasUpdate).length;
   const groups = [SCREENS.slice(0, 3), SCREENS.slice(3, 7), SCREENS.slice(7)];
   const mac = /Mac|iPhone|iPad/.test(navigator.platform);
   return (
-    <>
-      {open && <div class="shade" onClick={onClose} />}
-      <nav id="nav" class={`nav${open ? " open" : ""}`} aria-label={t.common.menu} onKeyDown={(event) => event.key === "Escape" && onClose()}>
-        <a class="brand" href="#/skills"><Logo /><span>Skill Difference</span></a>
-        <button type="button" class="nav-search" onClick={() => setState({ palette: true })}>
-          <Icon name="search" /><span>{t.palette.open}</span><kbd>{mac ? "⌘K" : "Ctrl K"}</kbd>
-        </button>
-        {groups.map((group, index) => (
-          <ul key={index}>
-            {group.map(([id, icon]) => (
-              <li key={id}>
-                <a href={`#/${id}`} aria-current={screen === id ? "page" : undefined} onClick={onClose}>
-                  <Icon name={icon} />
-                  <span>{t.nav[id]}</span>
-                  {id === "skills" && updates > 0 && <span class="nav-mark" title={t.updates.found(updates)}>{updates}</span>}
-                </a>
-              </li>
-            ))}
-          </ul>
-        ))}
-      </nav>
-    </>
+    <nav className="flex h-full flex-col gap-1 overflow-y-auto p-3" aria-label={t.common.menu}>
+      <a className="flex items-center gap-2.5 rounded-md p-1.5 text-foreground no-underline outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50" href="#/skills" onClick={onChoose}>
+        <Logo />
+        <span className="grid leading-tight">
+          <span className="text-sm font-semibold">Skill Difference</span>
+          {version && <span className="text-xs text-muted-foreground">v{version}</span>}
+        </span>
+      </a>
+      <button
+        type="button"
+        className="mt-1 mb-2 flex h-8 shrink-0 items-center gap-2 rounded-md border bg-background px-2 text-sm text-muted-foreground shadow-xs outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:bg-input/30"
+        onClick={() => {
+          onChoose?.();
+          setState({ palette: true });
+        }}
+      >
+        <Icon name="search" /><span className="flex-1 text-left">{t.palette.open}</span><Kbd>{mac ? "⌘K" : "Ctrl K"}</Kbd>
+      </button>
+      {groups.map((group, index) => (
+        <ul key={index} className="grid gap-0.5 py-2 not-first-of-type:border-t">
+          {group.map(([id, icon]) => (
+            <li key={id}>
+              <a className="nav-link" href={`#/${id}`} aria-current={screen === id ? "page" : undefined} onClick={onChoose}>
+                <Icon name={icon} />
+                <span className="truncate">{t.nav[id]}</span>
+                {id === "skills" && updates > 0 && <Badge variant="success" className="ml-auto px-1.5 tabular-nums" title={t.updates.found(updates)}>{updates}</Badge>}
+              </a>
+            </li>
+          ))}
+        </ul>
+      ))}
+    </nav>
   );
 }
 
@@ -156,10 +177,10 @@ function Screen({ parts }: { parts: string[] }) {
 function Blocked({ kind }: { kind: "locked" | "stopped" }) {
   const command = "skill-difference";
   return (
-    <div class="blocked" role="alert">
+    <div className="blocked" role="alert">
       <Logo />
       <Empty title={kind === "locked" ? t.blocked.lockedTitle : t.blocked.stoppedTitle} text={kind === "locked" ? t.blocked.lockedText : t.blocked.stoppedText}>
-        <code class="command">{command}</code>
+        <code className="command">{command}</code>
         <CopyButton text={command} />
         <Button onClick={again}>{t.common.tryAgain}</Button>
       </Empty>
@@ -173,6 +194,8 @@ async function again() {
 }
 
 
+// Radix adds a few styles of its own. The server allows them by this number.
+setNonce(document.querySelector<HTMLMetaElement>("meta[name=style-nonce]")?.content ?? "");
 document.documentElement.lang = setLanguage("system");
 connect((connection) => {
   if (getState().connection !== connection) setState({ connection });
@@ -182,5 +205,5 @@ addEventListener("hashchange", () => {
   if (takeNewKey()) location.reload();
 });
 setState({ language: document.documentElement.lang });
-render(<App />, document.getElementById("app")!);
+createRoot(document.getElementById("app")!).render(<App />);
 void start();

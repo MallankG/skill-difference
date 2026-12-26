@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 use tokio::net::TcpListener;
 
 use crate::api;
-use crate::app::App;
+use crate::app::{App, random_id};
 use crate::error::{Code, Error, Result};
 
 const KEY_HEADER: &str = "x-skill-difference-key";
@@ -23,14 +23,16 @@ const KEY_HEADER: &str = "x-skill-difference-key";
 const MAX_BODY: usize = 4 * 1024 * 1024;
 
 /// Only our own files may run or load, and no other page may show this one.
-const CONTENT_POLICY: &str = "default-src 'none'; script-src 'self'; style-src 'self'; \
-    connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; \
-    frame-ancestors 'none'";
+const CONTENT_POLICY: &str = "default-src 'none'; script-src 'self'; \
+    style-src 'self'; font-src 'self'; connect-src 'self'; \
+    img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
 /// The finished page is part of the program, so there is nothing to install.
-const INDEX: &[u8] = include_bytes!("../ui/dist/index.html");
+const INDEX: &str = include_str!("../ui/dist/index.html");
 const SCRIPT: &[u8] = include_bytes!("../ui/dist/app.js");
 const STYLE: &[u8] = include_bytes!("../ui/dist/app.css");
+const FONT: &[u8] = include_bytes!("../ui/dist/geist.woff2");
+const MONO_FONT: &[u8] = include_bytes!("../ui/dist/geist-mono.woff2");
 
 /// A server that has its port, but does not answer yet.
 pub struct Server {
@@ -176,9 +178,23 @@ fn is_same(given: &[u8], key: &[u8]) -> bool {
 
 fn page(path: &str) -> Response {
     match path {
-        "/" | "/index.html" => send(StatusCode::OK, "text/html", INDEX.into()),
+        "/" | "/index.html" => {
+            // The page may add a style tag only if it carries this random word,
+            // which is new in every answer.
+            let nonce = random_id();
+            let policy = CONTENT_POLICY
+                .replace("style-src 'self'", &format!("style-src 'self' 'nonce-{nonce}'"));
+            let mut response =
+                send(StatusCode::OK, "text/html", INDEX.replace("STYLE_NONCE", &nonce).into());
+            if let Ok(policy) = HeaderValue::from_str(&policy) {
+                response.headers_mut().insert(header::CONTENT_SECURITY_POLICY, policy);
+            }
+            response
+        }
         "/app.js" => send(StatusCode::OK, "text/javascript", SCRIPT.into()),
         "/app.css" => send(StatusCode::OK, "text/css", STYLE.into()),
+        "/geist.woff2" => send(StatusCode::OK, "font/woff2", FONT.into()),
+        "/geist-mono.woff2" => send(StatusCode::OK, "font/woff2", MONO_FONT.into()),
         _ => send(StatusCode::NOT_FOUND, "text/plain", "There is nothing here.".into()),
     }
 }

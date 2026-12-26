@@ -2,7 +2,7 @@
 // against the mock. With BASE_URL set, only the tests that change nothing run.
 
 import assert from "node:assert/strict";
-import { open } from "./browser.mjs";
+import { choose, LANGUAGES, open } from "./browser.mjs";
 
 const only = process.env.ONLY;
 let failed = 0;
@@ -74,9 +74,9 @@ await check("every screen opens", async (page) => {
 await check("no screen scrolls sideways at 360 px, in any language or text size", async (page) => {
   for (const [language, size] of [["en", "extra_large"], ["es", "medium"], ["es", "extra_large"], ["ko", "medium"], ["zh", "medium"], ["zh-TW", "medium"], ["en", "medium"]]) {
     await to(page, "settings");
-    await page.locator("select").first().selectOption(language);
-    const sizes = page.locator(".choice").nth(1).locator("input");
-    await sizes.nth(["small", "medium", "large", "extra_large"].indexOf(size)).click({ force: true });
+    await choose(page.getByRole("combobox").first(), LANGUAGES[language]);
+    const sizes = page.locator(".choice").nth(1).getByRole("radio");
+    await sizes.nth(["small", "medium", "large", "extra_large"].indexOf(size)).click();
     await page.waitForTimeout(150);
     for (const screen of ["skills", "skills/lib%3Afrontend-design", "skills/lib%3Awebapp-testing/updates", "cleanup/unused", "cleanup/duplicates", "cleanup/problems", "cleanup/cost", "install", "agents", "agents/claude-code", "presets", "projects", "usage", "mcp", "trash/activity", "backup", "settings"]) {
       await to(page, screen);
@@ -91,9 +91,9 @@ await check("filters, statuses, sorting and groups", async (page) => {
   await page.getByRole("button", { name: /^Problems/ }).click();
   assert.deepEqual((await names(page)).sort(), ["no-header", "old-design-system", "scratch-notes", "team-prompts", "yaml-broken"]);
   await page.getByRole("button", { name: /^All/ }).click();
-  await page.getByRole("combobox", { name: "Source" }).selectOption("obra/superpowers");
+  await choose(page.getByRole("combobox", { name: "Source" }), /^obra\/superpowers/);
   assert.equal((await names(page)).length, 7);
-  await page.getByRole("combobox", { name: "Sort" }).selectOption("runs");
+  await choose(page.getByRole("combobox", { name: "Sort" }), "Runs");
   assert.equal((await names(page))[0], "systematic-debugging");
   await page.getByLabel("Group by source").check();
   assert.equal(await page.locator(".group-row").count(), 1);
@@ -161,6 +161,7 @@ await check("asks before a change that affects other agents", async (page) => {
 });
 
 await check("asks before moving edited copies", async (page) => {
+  await page.locator("#skill-search").fill("house-style");
   await row(page, "house-style").focus();
   await page.keyboard.press("Delete");
   const dialog = page.getByRole("alertdialog", { name: "Some files were edited" });
@@ -182,7 +183,7 @@ await check("add several skills to agents, and tag them", async (page) => {
   await dialog.getByLabel("New tags").fill("e2e, second");
   await page.keyboard.press("Enter");
   await dialog.waitFor({ state: "detached" });
-  await page.getByRole("combobox", { name: "Tag" }).selectOption("e2e");
+  await choose(page.getByRole("combobox", { name: "Tag" }), /^e2e/);
   assert.deepEqual(await names(page), ["brainstorming"]);
 });
 
@@ -192,7 +193,7 @@ await check("a dialog keeps the focus inside", async (page) => {
   await page.getByRole("dialog").waitFor();
   for (let i = 0; i < 40; i += 1) {
     await page.keyboard.press("Tab");
-    assert.ok(await page.evaluate(() => document.activeElement === document.body || document.activeElement.closest("dialog") !== null), `Tab ${i}`);
+    assert.ok(await page.evaluate(() => document.activeElement === document.body || document.activeElement.closest("[role=dialog]") !== null), `Tab ${i}`);
   }
 });
 
@@ -248,8 +249,8 @@ await check("install shows risks first", async (page) => {
   await page.keyboard.press("Enter");
   await page.locator(".preview-item").first().waitFor();
   assert.equal(await page.getByLabel(/^frontend-design/).isDisabled(), false);
-  for (const box of await page.locator(".preview-item > .check input").all()) if (await box.isChecked()) await box.uncheck();
-  await page.locator(".preview-item", { hasText: "env-sync" }).locator(".check input").first().check();
+  for (const box of await page.locator(".preview-item > .check [role=checkbox]").all()) if (await box.isChecked()) await box.uncheck();
+  await page.locator(".preview-item", { hasText: "env-sync" }).locator(".check [role=checkbox]").first().check();
   await page.getByRole("button", { name: "Install 1 skill" }).click();
   const dialog = page.getByRole("alertdialog");
   const yes = dialog.locator("footer button").last();
@@ -337,15 +338,15 @@ await check("theme, text size and language", async (page) => {
   await to(page, "settings");
   const ground = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
   const light = await ground();
-  await page.getByLabel("Dark", { exact: true }).check();
+  await page.getByRole("radio", { name: "Dark" }).click();
   await page.waitForFunction((old) => getComputedStyle(document.body).backgroundColor !== old, light);
-  await page.getByLabel("Largest", { exact: true }).check();
+  await page.getByRole("radio", { name: "Largest" }).click();
   await page.waitForFunction(() => Number.parseFloat(getComputedStyle(document.documentElement).fontSize) > 17);
-  await page.getByLabel("Language").selectOption("ko");
+  await choose(page.getByRole("combobox", { name: "Language" }), LANGUAGES.ko);
   await page.waitForFunction(() => document.documentElement.lang === "ko");
-  await page.locator("select").first().selectOption("en");
-  await page.getByLabel("Normal", { exact: true }).check();
-  await page.getByRole("radio", { name: "Same as system" }).check();
+  await choose(page.getByRole("combobox").first(), LANGUAGES.en);
+  await page.getByRole("radio", { name: "Normal" }).click();
+  await page.getByRole("radio", { name: "Same as system" }).click();
 });
 
 // ---- When things go wrong ----
@@ -379,10 +380,11 @@ if (!process.env.BASE_URL && (!only || "2,000 skills".includes(only))) {
     assert.ok(drawn < 60, `${drawn} rows drawn`);
     const typing = await page.evaluate(async () => {
       const field = document.querySelector("#skill-search");
+      const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
       const times = [];
       for (const text of ["p", "pd", "pdf", "pdf ", "pdf t", ""]) {
         const from = performance.now();
-        field.value = text;
+        setValue.call(field, text);
         field.dispatchEvent(new InputEvent("input", { bubbles: true }));
         await new Promise((done) => requestAnimationFrame(() => setTimeout(done)));
         times.push(performance.now() - from);

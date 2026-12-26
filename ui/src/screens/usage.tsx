@@ -1,10 +1,10 @@
 // How often skills run, by week, with a table for what the bars stand for.
 
-import { useMemo, useState } from "preact/hooks";
+import { useMemo, useState } from "react";
 import { call, type ChartRow } from "../api.ts";
 import { day, number, weekOf, weeksBetween } from "../lib/format.ts";
 import { niceMax } from "../lib/parse.ts";
-import { Button, Choice, Empty, Field, Head, Loaded, Select } from "../parts/basics.tsx";
+import { Button, Choice, Empty, Field, Group, Head, Loaded, Section, Select } from "../parts/basics.tsx";
 import { useWidth } from "../parts/virtual.tsx";
 import { change, useLoad, useStore } from "../store.ts";
 import { t } from "../text/index.ts";
@@ -33,24 +33,23 @@ export function UsageScreen() {
   const silent = agents.filter((agent) => agent.installed && agent.enabled && agent.usage === "none").map((agent) => agent.name);
 
   return (
-    <div class="scroll page" data-scroll>
+    <div className="scroll page" data-scroll>
       <Head title={t.nav.usage} about={t.usage.about}>
         <Button icon="refresh" onClick={refresh}>{t.usage.refresh}</Button>
       </Head>
-      <div class="lead">
+      <div className="lead">
         <Field label={t.usage.period}>
           {(id) => (
             <Select id={id} label={t.usage.period} value={String(days)} onChange={(value) => setDays(Number(value))}
               options={[30, 90, 180, 365].map((value) => ({ value: String(value), label: t.cleanup.days(value) }))} />
           )}
         </Field>
-        <div class="field">
-          <span class="field-label">{t.usage.by}</span>
+        <Group label={t.usage.by}>
           <Choice label={t.usage.by} value={by} onChange={(value) => {
             setBy(value as By);
             setOnly(null);
           }} options={(["skill", "agent", "project"] as const).map((value) => ({ value, label: t.usage.bys[value] }))} />
-        </div>
+        </Group>
       </div>
       <Loaded data={data} error={error} retry={reload}>
         {(rows) => rows.length === 0 ? <Empty title={t.usage.noneTitle} text={t.usage.noneText}><Button onClick={refresh}>{t.usage.refresh}</Button></Empty> : (
@@ -60,12 +59,12 @@ export function UsageScreen() {
           </>
         )}
       </Loaded>
-      {silent.length > 0 && <p class="muted">{t.usage.silent(silent.join(", "))}</p>}
+      {silent.length > 0 && <p className="muted">{t.usage.silent(silent.join(", "))}</p>}
     </div>
   );
 }
 
-const HEIGHT = 180;
+const HEIGHT = 220;
 const TOP = 12;
 const BOTTOM = 22;
 
@@ -92,13 +91,8 @@ function Weeks({ rows, days, title }: { rows: ChartRow[]; days: number; title: s
   const y = (runs: number) => TOP + plot - (runs / max) * plot;
   const shown = at === null ? null : weeks[at];
   return (
-    <figure class="chart" ref={box}>
-      <figcaption>
-        <strong>{title}</strong>
-        <span class="chart-value" aria-live="off">
-          {shown ? t.usage.weekValue(day(shown[0]), number(shown[1])) : t.usage.total(number(total))}
-        </span>
-      </figcaption>
+    <Section title={title} about={shown ? t.usage.weekValue(day(shown[0]), number(shown[1])) : t.usage.total(number(total))}>
+    <figure className="chart" ref={box}>
       {width > 0 && (
         <svg
           width={width}
@@ -122,8 +116,8 @@ function Weeks({ rows, days, title }: { rows: ChartRow[]; days: number; title: s
         >
           {[0, max / 2, max].map((value) => (
             <g key={value}>
-              <line class={value === 0 ? "axis" : "grid"} x1={left} x2={width} y1={y(value)} y2={y(value)} />
-              <text class="axis-label" x={left - 8} y={y(value) + 4} text-anchor="end">{number(value)}</text>
+              <line className={value === 0 ? "axis" : "grid"} x1={left} x2={width} y1={y(value)} y2={y(value)} />
+              <text className="axis-label" x={left - 8} y={y(value) + 4} textAnchor="end">{number(value)}</text>
             </g>
           ))}
           {weeks.map(([week, runs], index) => {
@@ -131,17 +125,17 @@ function Weeks({ rows, days, title }: { rows: ChartRow[]; days: number; title: s
             const top = y(runs);
             const round = Math.min(3, bar / 2, TOP + plot - top);
             return (
-              <g key={week} class={at === index ? "on" : ""}>
-                {runs > 0 && <path class="bar" d={`M${x} ${TOP + plot}V${top + round}q0-${round} ${round}-${round}h${bar - 2 * round}q${round} 0 ${round} ${round}V${TOP + plot}z`} />}
+              <g key={week} className={at === index ? "on" : ""}>
+                {runs > 0 && <path className="bar" d={`M${x} ${TOP + plot}V${top + round}q0-${round} ${round}-${round}h${bar - 2 * round}q${round} 0 ${round} ${round}V${TOP + plot}z`} />}
                 {index % every === 0 && index * step + 40 < width - left && (
-                  <text class="axis-label" x={x} y={HEIGHT - 6}>{day(week)}</text>
+                  <text className="axis-label" x={x} y={HEIGHT - 6}>{day(week)}</text>
                 )}
               </g>
             );
           })}
         </svg>
       )}
-      <details class="chart-table">
+      <details className="chart-table">
         <summary>{t.usage.asTable}</summary>
         <table>
           <thead><tr><th scope="col">{t.usage.week}</th><th scope="col">{t.skills.runs}</th></tr></thead>
@@ -149,6 +143,7 @@ function Weeks({ rows, days, title }: { rows: ChartRow[]; days: number; title: s
         </table>
       </details>
     </figure>
+    </Section>
   );
 }
 
@@ -170,17 +165,17 @@ function Totals(props: {
   const most = totals[0]?.[1] ?? 1;
   const visible = all ? totals : totals.slice(0, 12);
   return (
-    <section class="block">
-      <table class="totals">
+    <Section>
+      <table className="totals">
         <thead><tr><th scope="col">{t.usage.bys[props.by]}</th><th scope="col">{t.skills.runs}</th><td /></tr></thead>
         <tbody>
           {visible.map(([key, runs]) => {
             const link = props.linkOf(key);
             const on = props.only === key;
             return (
-              <tr key={key} class={on ? "on" : ""}>
+              <tr key={key} className={on ? "on" : ""}>
                 <th scope="row">{link ? <a href={link}>{props.nameOf(key)}</a> : props.nameOf(key)}</th>
-                <td><span class="total-bar"><i style={{ width: `${(runs / most) * 100}%` }} /><b>{number(runs)}</b></span></td>
+                <td><span className="total-bar"><i style={{ width: `${(runs / most) * 100}%` }} /><b>{number(runs)}</b></span></td>
                 <td><Button small kind="quiet" aria-pressed={on} onClick={() => props.onOnly(on ? null : key)}>{on ? t.usage.showAll : t.usage.showOnly}</Button></td>
               </tr>
             );
@@ -188,6 +183,6 @@ function Totals(props: {
         </tbody>
       </table>
       {totals.length > 12 && !all && <Button onClick={() => setAll(true)}>{t.usage.more(totals.length - 12)}</Button>}
-    </section>
+    </Section>
   );
 }

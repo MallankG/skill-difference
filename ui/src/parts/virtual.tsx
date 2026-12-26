@@ -1,7 +1,7 @@
 // Draws only the rows that can be seen, so 2,000 skills stay fast.
 
-import type { ComponentChildren } from "preact";
-import { useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
+import type { ReactNode } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 
 const EXTRA = 8;
 
@@ -26,7 +26,7 @@ export function VirtualList<T>(props: {
   keep?: number;
   /** Scrolls this row into view when it changes. */
   reveal?: { index: number; turn: number } | null;
-  render: (item: T, index: number, top: number, height: number) => ComponentChildren;
+  render: (item: T, index: number, top: number, height: number) => ReactNode;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const [view, setView] = useState({ from: 0, to: 900, rem: 16 });
@@ -87,7 +87,7 @@ export function VirtualList<T>(props: {
   if (keep >= 0 && keep < props.items.length && (keep < first || keep > last)) indexes.push(keep);
 
   return (
-    <div class="virtual" role="presentation" ref={box} style={{ height: `${total}px` }}>
+    <div className="virtual" role="presentation" ref={box} style={{ height: `${total}px` }}>
       {indexes.map((index) =>
         props.render(props.items[index]!, index, tops[index]!, tops[index + 1]! - tops[index]!))}
     </div>

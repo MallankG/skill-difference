@@ -2,3 +2,4 @@
 # program, so its bytes must not depend on the system.
 * text=auto eol=lf
 *.png binary
+*.woff2 binary

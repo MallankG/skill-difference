@@ -1,7 +1,7 @@
 // What several screens share: skills, agents and settings, plus messages and
 // dialogs. A screen that needs something only for itself loads it itself.
 
-import { useCallback, useEffect, useRef, useState } from "preact/hooks";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ApiError, call, confirmField,
   type AgentRow, type Confirm, type Connection, type Info, type Need, type Preset, type Project, type Settings, type SkillRow,
@@ -160,11 +160,19 @@ export async function start() {
   await reload("skills", "unused");
 }
 
+let theme = "system";
+const systemDark = matchMedia("(prefers-color-scheme: dark)");
+systemDark.addEventListener("change", showTheme);
+showTheme();
+
+function showTheme() {
+  document.documentElement.classList.toggle("dark", theme === "dark" || (theme !== "light" && systemDark.matches));
+}
+
 export function applySettings(settings: Settings) {
   const root = document.documentElement;
-  const dark = settings.theme === "dark" || settings.theme === "light" ? settings.theme : "";
-  if (dark) root.dataset.theme = dark;
-  else delete root.dataset.theme;
+  theme = settings.theme;
+  showTheme();
   root.style.fontSize = `${textPercent(settings.text_size)}%`;
   const language = setLanguage(settings.language);
   root.lang = language;

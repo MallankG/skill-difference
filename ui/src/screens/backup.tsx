@@ -1,9 +1,9 @@
 // Backup to a Git repository, and what to do when two computers disagree.
 
-import { useState } from "preact/hooks";
+import { useState } from "react";
 import { ApiError, call, type BackupStatus } from "../api.ts";
 import { ago, dateTime } from "../lib/format.ts";
-import { Button, Empty, Head, Loaded, Note, Switch, TextField } from "../parts/basics.tsx";
+import { Button, Empty, Head, Loaded, Note, Section, Switch, TextField } from "../parts/basics.tsx";
 import { skillHref } from "./skills.tsx";
 import { applySettings, ask, change, say, useLoad } from "../store.ts";
 import { t } from "../text/index.ts";
@@ -11,7 +11,7 @@ import { t } from "../text/index.ts";
 export function BackupScreen() {
   const { data, error, reload } = useLoad(() => call("backup.status", {}), []);
   return (
-    <div class="scroll page narrow" data-scroll>
+    <div className="scroll page narrow" data-scroll>
       <Head title={t.nav.backup} about={t.backup.about} />
       <Loaded data={data} error={error} retry={reload}>
         {(status) => status.connected ? <Connected status={status} onChange={reload} /> : <Connect onDone={reload} />}
@@ -40,16 +40,16 @@ function Connect({ onDone }: { onDone: () => Promise<void> }) {
     await onDone();
   };
   return (
-    <form class="block" onSubmit={(event) => {
-      event.preventDefault();
-      void connect();
-    }}>
-      <h2>{t.backup.connectTitle}</h2>
-      <p>{t.backup.connectText}</p>
+    <Section title={t.backup.connectTitle} about={t.backup.connectText}>
+      <form className="content" onSubmit={(event) => {
+        event.preventDefault();
+        void connect();
+      }}>
       <TextField mono required label={t.backup.address} placeholder="git@github.com:you/my-skills.git" value={url} onInput={setUrl} />
       <TextField mono label={t.backup.branch} placeholder="main" value={branch} onInput={setBranch} />
       <Button kind="main" disabled={!url.trim()} onClick={connect}>{t.backup.connect}</Button>
-    </form>
+      </form>
+    </Section>
   );
 }
 
@@ -95,18 +95,15 @@ function Connected({ status, onChange }: { status: BackupStatus; onChange: () =>
   const pending = Number(status.pending ?? 0);
   return (
     <>
-      <section class="block">
-        <div class="block-head">
-          <div>
-            <h2>{status.error ? t.backup.failed : status.conflicts.length > 0 ? t.backup.needsYou : pending > 0 ? t.backup.pending : t.backup.upToDate}</h2>
-            <p class="muted">{status.last_at ? t.backup.last(ago(status.last_at)) : t.backup.neverRun}</p>
-          </div>
-          <Button kind="main" icon="backup" onClick={run}>{t.backup.run}</Button>
-        </div>
+      <Section
+        title={status.error ? t.backup.failed : status.conflicts.length > 0 ? t.backup.needsYou : pending > 0 ? t.backup.pending : t.backup.upToDate}
+        about={status.last_at ? t.backup.last(ago(status.last_at)) : t.backup.neverRun}
+        actions={<Button kind="main" icon="backup" onClick={run}>{t.backup.run}</Button>}
+      >
         {status.error && <Note tone="danger">{status.error}</Note>}
-        <dl class="facts">
-          <div><dt>{t.backup.address}</dt><dd class="path">{status.url}</dd></div>
-          <div><dt>{t.backup.branch}</dt><dd class="path">{status.branch}</dd></div>
+        <dl className="facts">
+          <div><dt>{t.backup.address}</dt><dd className="path">{status.url}</dd></div>
+          <div><dt>{t.backup.branch}</dt><dd className="path">{status.branch}</dd></div>
           <div><dt>{t.settings.device}</dt><dd>{status.device}</dd></div>
         </dl>
         <Switch on={status.auto} label={t.settings.autoBackup} onChange={async (on) => {
@@ -116,17 +113,15 @@ function Connected({ status, onChange }: { status: BackupStatus; onChange: () =>
           }, []);
           await onChange();
         }} />
-        <Button kind="quiet" small onClick={disconnect}>{t.backup.disconnect}</Button>
-      </section>
+        <Button small onClick={disconnect}>{t.backup.disconnect}</Button>
+      </Section>
       {status.conflicts.length > 0 && (
-        <section class="block">
-          <h2>{t.backup.conflicts}</h2>
-          <p class="muted">{t.backup.conflictsText}</p>
-          <ul class="lines">
+        <Section flush title={t.backup.conflicts} about={t.backup.conflictsText}>
+          <ul className="lines">
             {status.conflicts.map(({ slug }) => (
               <li key={slug}>
                 <div><a href={skillHref(`lib:${slug}`)}><strong>{slug}</strong></a></div>
-                <span class="line-actions">
+                <span className="line-actions">
                   <Button small onClick={() => resolve(slug, "mine")}>{t.backup.mine}</Button>
                   <Button small onClick={() => resolve(slug, "theirs")}>{t.backup.theirs}</Button>
                   <Button small onClick={() => resolve(slug, "both")}>{t.backup.both}</Button>
@@ -134,18 +129,17 @@ function Connected({ status, onChange }: { status: BackupStatus; onChange: () =>
               </li>
             ))}
           </ul>
-        </section>
+        </Section>
       )}
-      <section class="block">
-        <h2>{t.backup.history}</h2>
+      <Section flush title={t.backup.history}>
         <Loaded data={history.data} error={history.error} retry={history.reload}>
           {(items) => items.length === 0 ? <Empty title={t.backup.noHistory} /> : (
-            <ul class="lines">
+            <ul className="lines">
               {items.map((item, index) => (
                 <li key={item.id}>
                   <div>
                     <strong title={dateTime(item.at)}>{ago(item.at)}</strong>
-                    <span class="muted">{[item.device, item.message].filter(Boolean).join(": ")}</span>
+                    <span className="muted">{[item.device, item.message].filter(Boolean).join(": ")}</span>
                   </div>
                   {index > 0 && <Button small onClick={() => restore(item.id, item.at)}>{t.backup.restore}</Button>}
                 </li>
@@ -153,7 +147,7 @@ function Connected({ status, onChange }: { status: BackupStatus; onChange: () =>
             </ul>
           )}
         </Loaded>
-      </section>
+      </Section>
     </>
   );
 }

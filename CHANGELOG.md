@@ -6,6 +6,14 @@ A version counts as released when it is on the [releases page](https://github.co
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-26
+
+### Changed
+
+- The page has a new look, built with shadcn/ui components and its neutral colours, in light and dark.
+- Menus and lists look the same on every system, and work with the keyboard: arrow keys, first letters and `Esc`.
+- The fonts Geist and Geist Mono are part of the program. The page still loads nothing from the internet.
+
 ## [0.1.0] - 2026-12-26
 
 The first version.
@@ -33,5 +41,6 @@ The first version.
 - The agent folders have not been checked against the documents of each agent.
 - Compressed logs of Codex are not read, so its counts can be too low.
 
-[Unreleased]: https://github.com/MallankG/skill-difference/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/MallankG/skill-difference/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/MallankG/skill-difference/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/MallankG/skill-difference/releases/tag/v0.1.0

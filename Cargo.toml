@@ -1,6 +1,6 @@
 [package]
 name = "skill-difference"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 description = "See, clean up and share the skills of every AI coding tool on your computer"
 license = "MIT"

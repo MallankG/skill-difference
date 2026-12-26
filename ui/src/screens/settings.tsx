@@ -1,7 +1,7 @@
-import { useMemo, useState } from "preact/hooks";
+import { useMemo, useState } from "react";
 import { call, type Settings, type Target } from "../api.ts";
 import { countBy } from "../lib/filter.ts";
-import { Button, Choice, CopyButton, Empty, Field, Head, Path, Select, Switch, TextField } from "../parts/basics.tsx";
+import { Button, Choice, CopyButton, Empty, Field, Group, Head, Path, Section, Select, Switch, TextField } from "../parts/basics.tsx";
 import { Dialog } from "../parts/dialog.tsx";
 import { skillHref } from "./skills.tsx";
 import { PickAgentsDialog } from "../parts/agent-picker.tsx";
@@ -16,7 +16,7 @@ export function SettingsScreen() {
   const service = useLoad(() => call("service.status", {}), []);
   if (!settings) {
     return (
-      <div class="scroll page narrow" data-scroll>
+      <div className="scroll page narrow" data-scroll>
         <Empty title={t.common.couldNotLoad}><Button onClick={start}>{t.common.tryAgain}</Button></Empty>
       </div>
     );
@@ -28,38 +28,35 @@ export function SettingsScreen() {
   const size = Object.hasOwn(TEXT_SIZES, String(settings.text_size)) ? String(settings.text_size) : "medium";
   const language = LANGUAGES.some((item) => item.id === settings.language) ? settings.language : "system";
   return (
-    <div class="scroll page narrow" data-scroll>
+    <div className="scroll page narrow" data-scroll>
       <Head title={t.nav.settings} />
-      <section class="block settings">
-        <h2>{t.settings.look}</h2>
-        <Row label={t.settings.theme}>
+      <Section title={t.settings.look}>
+        <Group label={t.settings.theme}>
           <Choice label={t.settings.theme} value={settings.theme === "light" || settings.theme === "dark" ? settings.theme : "system"}
             onChange={(theme) => save({ theme })}
             options={(["system", "light", "dark"] as const).map((value) => ({ value, label: t.settings.themes[value] }))} />
-        </Row>
-        <Row label={t.settings.textSize}>
+        </Group>
+        <Group label={t.settings.textSize}>
           <Choice label={t.settings.textSize} value={size} onChange={(text_size) => save({ text_size })}
             options={(["small", "medium", "large", "extra_large"] as const).map((value) => ({ value, label: t.settings.sizes[value] }))} />
-        </Row>
+        </Group>
         <Field label={t.settings.language}>
           {(id) => (
             <Select id={id} label={t.settings.language} value={language} onChange={(value) => save({ language: value })}
               options={[{ value: "system", label: t.settings.themes.system }, ...LANGUAGES.map((item) => ({ value: item.id, label: item.name }))]} />
           )}
         </Field>
-      </section>
-      <section class="block settings">
-        <h2>{t.nav.skills}</h2>
-        <Row label={t.settings.mode} hint={settings.mode === "link" ? t.picker.linkHint : t.picker.copyHint}>
+      </Section>
+      <Section title={t.nav.skills}>
+        <Group label={t.settings.mode} hint={settings.mode === "link" ? t.picker.linkHint : t.picker.copyHint}>
           <Choice label={t.settings.mode} value={settings.mode} onChange={(mode) => save({ mode: mode as Settings["mode"] })}
             options={[{ value: "link", label: t.picker.link }, { value: "copy", label: t.picker.copy }]} />
-        </Row>
+        </Group>
         <SavedText label={t.settings.library} hint={t.settings.libraryHint} value={settings.library_path} onSave={(library_path) => save({ library_path })} />
         <Tags />
-      </section>
+      </Section>
       <AgentSkill />
-      <section class="block settings">
-        <h2>{t.settings.automatic}</h2>
+      <Section title={t.settings.automatic}>
         <Field label={t.settings.check}>
           {(id) => (
             <Select id={id} label={t.settings.check} value={String(settings.check_every_hours)} onChange={(value) => save({ check_every_hours: Number(value) })}
@@ -77,26 +74,24 @@ export function SettingsScreen() {
               }, []);
               await service.reload();
             }} />
-            <p class="hint">{t.settings.serviceHint}</p>
+            <p className="hint">{t.settings.serviceHint}</p>
           </>
         )}
-      </section>
-      <section class="block settings">
-        <h2>{t.settings.thisComputer}</h2>
+      </Section>
+      <Section title={t.settings.thisComputer}>
         <SavedText plain label={t.settings.device} hint={t.settings.deviceHint} value={settings.device} onSave={(device) => save({ device })} />
         <SavedText label={t.settings.proxy} hint={t.settings.proxyHint} value={settings.proxy ?? ""} onSave={(proxy) => save({ proxy: proxy || null })} optional />
-      </section>
+      </Section>
       {info && (
-        <section class="block settings">
-          <h2>{t.settings.about}</h2>
-          <dl class="facts">
+        <Section title={t.settings.about}>
+          <dl className="facts">
             <div><dt>{t.settings.version}</dt><dd>{info.version}{info.latest_version && info.latest_version !== info.version && (
               <> <a href={`${REPOSITORY}/releases`} target="_blank" rel="noopener noreferrer">{t.settings.newVersion(info.latest_version)}</a></>
             )}</dd></div>
             <div><dt>{t.settings.data}</dt><dd><Path path={info.data_folder} /> <CopyButton text={info.data_folder} /></dd></div>
           </dl>
-          <p class="muted">{t.settings.private}</p>
-        </section>
+          <p className="muted">{t.settings.private}</p>
+        </Section>
       )}
     </div>
   );
@@ -111,27 +106,15 @@ function AgentSkill() {
     return { text: t.settings.agentSkillAdded(targets.length) };
   });
   return (
-    <section class="block settings">
-      <h2>{t.settings.agentSkill}</h2>
-      <p class="muted">{t.settings.agentSkillText}</p>
-      <div class="empty-actions">
+    <Section title={t.settings.agentSkill} about={t.settings.agentSkillText}>
+      <div className="flex flex-wrap items-center gap-3">
         <Button onClick={() => setOpen(true)}>{t.settings.agentSkillAdd}</Button>
         {installed && <a href={skillHref("lib:manage-skills")}>{t.settings.agentSkillOpen}</a>}
       </div>
       {open && (
         <PickAgentsDialog noMode title={t.settings.agentSkillAdd} action={t.picker.addTo} onClose={() => setOpen(false)} onPick={install} />
       )}
-    </section>
-  );
-}
-
-function Row(props: { label: string; hint?: string; children: preact.ComponentChildren }) {
-  return (
-    <div class="field">
-      <span class="field-label">{props.label}</span>
-      {props.children}
-      {props.hint && <p class="hint">{props.hint}</p>}
-    </div>
+    </Section>
   );
 }
 
@@ -139,7 +122,7 @@ function SavedText(props: { label: string; hint: string; value: string; plain?: 
   const [text, setText] = useState(props.value);
   const changed = text.trim() !== props.value;
   return (
-    <form class="saved-text" onSubmit={(event) => {
+    <form className="saved-text" onSubmit={(event) => {
       event.preventDefault();
       if (changed && (text.trim() || props.optional)) void props.onSave(text.trim());
     }}>
@@ -159,14 +142,13 @@ function Tags() {
     return { text: t.settings.tagDeleted(tag), undo: async () => void (await call("skills.label", { ids, add_tags: [tag] })) };
   });
   return (
-    <div class="field">
-      <span class="field-label">{t.skills.yourTags}</span>
-      {tags.length === 0 ? <p class="muted">{t.settings.noTags}</p> : (
-        <ul class="lines">
+    <Group label={t.skills.yourTags}>
+      {tags.length === 0 ? <p className="muted">{t.settings.noTags}</p> : (
+        <ul className="lines framed">
           {tags.map(([tag, count]) => (
             <li key={tag}>
-              <div><strong>{tag}</strong> <span class="muted">{t.skills.count(count)}</span></div>
-              <span class="line-actions">
+              <div><strong>{tag}</strong> <span className="muted">{t.skills.count(count)}</span></div>
+              <span className="line-actions">
                 <Button small label={t.settings.renameTag(tag)} onClick={() => setRenaming(tag)}>{t.common.rename}</Button>
                 <Button small kind="quiet" icon="trash" label={t.settings.deleteTag(tag)} onClick={() => remove(tag)} />
               </span>
@@ -175,7 +157,7 @@ function Tags() {
         </ul>
       )}
       {renaming !== null && <RenameTag tag={renaming} onClose={() => setRenaming(null)} />}
-    </div>
+    </Group>
   );
 }
 
@@ -200,7 +182,7 @@ function RenameTag({ tag, onClose }: { tag: string; onClose: () => void }) {
       </>
     }>
       <TextField autoFocus label={t.common.name} value={to} onInput={setTo} />
-      {error && <p class="error" role="alert">{error}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
     </Dialog>
   );
 }

@@ -1,9 +1,9 @@
 // MCP servers of each agent. Secret values never reach this page.
 
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useState } from "react";
 import { call, type McpAgent, type McpServer } from "../api.ts";
 import { fromLines } from "../lib/parse.ts";
-import { Button, Choice, Empty, Field, Head, Loaded, Note, Path, Select, Switch, TextField } from "../parts/basics.tsx";
+import { Button, Choice, Empty, Field, Group, Head, Loaded, Note, Path, Section, Select, Switch, TextField } from "../parts/basics.tsx";
 import { Dialog } from "../parts/dialog.tsx";
 import { change, messageOf, useLoad, useStore } from "../store.ts";
 import { t } from "../text/index.ts";
@@ -37,7 +37,7 @@ export function McpScreen({ agent: wanted }: { agent: string | undefined }) {
   };
 
   return (
-    <div class="scroll page" data-scroll>
+    <div className="scroll page" data-scroll>
       <Head title={t.nav.mcp} about={t.mcp.about}>
         {data && data.length > 0 && (
           <Button kind="main" icon="plus" onClick={() => setOpen({ agent: data[0]!.agent_id, server: null })}>{t.mcp.add}</Button>
@@ -47,32 +47,37 @@ export function McpScreen({ agent: wanted }: { agent: string | undefined }) {
         {(list) => list.length === 0 ? <Empty title={t.mcp.noneTitle} text={t.mcp.noneText} /> : (
           <>
             {list.map((agent) => (
-              <section key={agent.agent_id} class="block" id={`mcp-${agent.agent_id}`}>
-                <div class="block-head">
-                  <div><h2>{nameOf(agent.agent_id)}</h2><Path path={agent.file} /></div>
-                  {!agent.error && (
+              <Section
+                key={agent.agent_id}
+                id={`mcp-${agent.agent_id}`}
+                flush={agent.servers.length > 0}
+                title={nameOf(agent.agent_id)}
+                about={<Path path={agent.file} />}
+                actions={!agent.error && (
                     <Button small icon="plus" label={t.mcp.addTo(nameOf(agent.agent_id))} onClick={() => setOpen({ agent: agent.agent_id, server: null })}>{t.common.add}</Button>
                   )}
-                </div>
+              >
                 {agent.error && <Note tone="warning">{t.mcp.unreadable} {agent.error}</Note>}
-                {agent.servers.length === 0 && !agent.error && <p class="muted">{t.mcp.empty}</p>}
-                <ul class="lines">
+                {agent.servers.length === 0 && !agent.error && <p className="muted">{t.mcp.empty}</p>}
+                {agent.servers.length > 0 && (
+                <ul className="lines">
                   {agent.servers.map((server) => (
-                    <li key={server.name} class={server.on ? "" : "is-off"}>
+                    <li key={server.name} className={server.on ? "" : "is-off"}>
                       <Switch on={server.on} hideLabel label={t.mcp.use(server.name)} onChange={(on) => flip(agent, server, on)} />
                       <div>
                         <strong>{server.name}</strong>
-                        <span class="path">{server.transport === "http" ? server.url : [server.command, ...server.args].filter(Boolean).join(" ")}</span>
+                        <span className="path">{server.transport === "http" ? server.url : [server.command, ...server.args].filter(Boolean).join(" ")}</span>
                         <Secrets values={{ ...server.env, ...server.headers }} />
                       </div>
-                      <span class="line-actions">
+                      <span className="line-actions">
                         <Button small label={t.mcp.editTitle(server.name)} onClick={() => setOpen({ agent: agent.agent_id, server })}>{t.common.edit}</Button>
                         <Button small kind="quiet" icon="trash" label={t.mcp.remove(server.name)} onClick={() => remove(agent, server)} />
                       </span>
                     </li>
                   ))}
                 </ul>
-              </section>
+                )}
+              </Section>
             ))}
             {open && (
               <ServerDialog
@@ -94,7 +99,7 @@ export function McpScreen({ agent: wanted }: { agent: string | undefined }) {
 function Secrets({ values }: { values: Record<string, string> }) {
   const names = Object.keys(values);
   if (names.length === 0) return null;
-  return <span class="muted env">{names.map((name) => <code key={name}>{name}={values[name]}</code>)}</span>;
+  return <span className="muted env">{names.map((name) => <code key={name}>{name}={values[name]}</code>)}</span>;
 }
 
 function toLines(values: Record<string, string>, mark: string): string {
@@ -171,11 +176,10 @@ function ServerDialog(props: {
         </Field>
       )}
       <TextField autoFocus required label={t.common.name} disabled={props.server !== null} value={name} onInput={setName} />
-      <div class="field">
-        <span class="field-label">{t.mcp.kind}</span>
+      <Group label={t.mcp.kind}>
         <Choice label={t.mcp.kind} value={transport} onChange={(value) => setTransport(value as McpServer["transport"])}
           options={[{ value: "stdio", label: t.mcp.stdio }, { value: "http", label: t.mcp.http }]} />
-      </div>
+      </Group>
       {http ? (
         <>
           <TextField mono required label={t.mcp.url} placeholder="https://" value={url} onInput={setUrl} />
@@ -188,7 +192,7 @@ function ServerDialog(props: {
           <TextField mono rows={3} label={t.mcp.env} hint={t.mcp.secretHint} value={env} onInput={setEnv} placeholder="API_KEY=…" />
         </>
       )}
-      {error && <p class="error" role="alert">{error}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
     </Dialog>
   );
 }

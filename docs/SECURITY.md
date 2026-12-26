@@ -52,6 +52,7 @@ This page says what Skill Difference protects, from whom, how, and where the pro
 | Archives with links or with paths such as `../x` are refused. So are archives with more than 10,000 files or 200 MB | `src/sources/archive.rs` |
 | You install exactly the files that were checked, from our own copy | `src/sources.rs` |
 | The page shows skill text as text, never as HTML, and loads no images | `ui/src/lib/markdown.ts` |
+| The browser is told to run only our script and to load nothing from other sites. Styles need to come from our file, or carry a random word that is new for each page load | `src/server.rs` |
 
 ### Private things stay private
 

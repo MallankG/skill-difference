@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Prints the licence texts of every Rust crate that is part of the program.
+"""Prints the licence texts of everything that is part of the program.
 
-The crates' licences ask us to include these texts when we share the program.
+These are the Rust crates, and the packages inside the page. Their licences ask us to include these texts when we share the program.
 The release workflow puts the result into each archive.
 """
 
@@ -10,6 +10,7 @@ import pathlib
 import subprocess
 import sys
 
+PAGE = pathlib.Path(__file__).parent.parent / "ui/dist/LICENSES.txt"
 NAMES = ("license", "licence", "copying", "notice", "unlicense")
 
 
@@ -50,6 +51,7 @@ def main():
         for path in texts:
             print(f"\n--- {path.name} ---\n")
             print(path.read_text(encoding="utf-8", errors="replace").strip())
+    print(f"\n{'=' * 80}\n{PAGE.read_text(encoding='utf-8').strip()}")
     print(f"{len(crates)} crates", file=sys.stderr)
 
 
