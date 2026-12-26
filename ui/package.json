@@ -11,7 +11,8 @@
     "test": "node --test \"test/*.test.ts\"",
     "dev": "node build.mjs --watch",
     "mock": "node mock/server.mjs",
-    "e2e": "node e2e/run.mjs"
+    "e2e": "node e2e/run.mjs",
+    "e2e:real": "node e2e/real.mjs"
   },
   "dependencies": {
     "preact": "11.3.0"

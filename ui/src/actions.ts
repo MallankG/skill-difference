@@ -1,8 +1,8 @@
 // What can be done to skills. Used by the list, the detail page, the clean-up
 // page and the command palette, so each action behaves the same everywhere.
 
-import { ApiError, call, type Mode, type SkillRow, type Target } from "./api.ts";
-import { ask, change, forEach, getState, messageOf, reload, say, sayError, withConfirm } from "./store.ts";
+import { ApiError, call, type Confirm, type Mode, type SkillRow, type Target } from "./api.ts";
+import { agree, ask, change, confirmTitle, forEach, getState, messageOf, reload, say, sayError, withConfirm } from "./store.ts";
 import { t } from "./text/index.ts";
 
 export function skillOf(id: string): SkillRow | undefined {
@@ -92,11 +92,14 @@ export async function updateSkills(ids: string[]): Promise<boolean> {
   }
   return change(async () => {
     let results = await call("updates.apply", { ids: allowed });
+    const confirm: Confirm = {};
     const waiting = results.filter((result) => result.status === "needs_confirmation");
     if (waiting.length > 0) {
+      const needs = waiting.flatMap((result) => result.needs ?? []);
+      agree(confirm, needs);
       const yes = await ask({
-        title: t.confirm.editedTitle,
-        text: t.updates.losesEdits,
+        title: confirmTitle(needs),
+        ...(needs.includes("edited") ? { text: t.updates.losesEdits } : {}),
         details: waiting.map((result) => (result.detail ? `${result.slug}: ${result.detail}` : result.slug)),
         action: t.updates.updateN(waiting.length),
         danger: true,
@@ -106,7 +109,7 @@ export async function updateSkills(ids: string[]): Promise<boolean> {
         const wanted = new Set(waiting.map((result) => result.slug));
         results.push(...await call("updates.apply", {
           ids: allowed.filter((id) => wanted.has(skillOf(id)?.slug ?? "")),
-          confirm: { shared: true, edited: true },
+          confirm,
         }));
       }
     }

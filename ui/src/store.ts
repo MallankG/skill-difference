@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import {
   ApiError, call, confirmField,
-  type AgentRow, type Confirm, type Connection, type Info, type Preset, type Project, type Settings, type SkillRow,
+  type AgentRow, type Confirm, type Connection, type Info, type Need, type Preset, type Project, type Settings, type SkillRow,
 } from "./api.ts";
 import { NO_FILTERS, type Filters } from "./lib/filter.ts";
 import { indexByName } from "./lib/presence.ts";
@@ -153,7 +153,11 @@ export async function start() {
   ]);
   if (settings) applySettings(settings);
   setState({ info });
-  await reloadAll();
+  await reload("skills", "agents", "presets", "projects");
+  // The list comes first with the counts from last time. New logs can take a
+  // while to read.
+  await call("usage.refresh", {}).catch(() => null);
+  await reload("skills", "unused");
 }
 
 export function applySettings(settings: Settings) {
@@ -264,21 +268,31 @@ export async function change(
   return done;
 }
 
-/** The answer does not say which flag it needs, but its details do: files a
- *  person edited are paths, and other agents that share a folder are not. */
-export function neededFlag(details: string[], given: Confirm): keyof Confirm {
-  const likely = details.some((detail) => /[\\/]/.test(detail)) ? "edited" : "shared";
-  return given[likely] ? (likely === "edited" ? "shared" : "edited") : likely;
-}
-
 function agentNames(details: string[]): string[] {
   const names = new Map(state.agents?.map((agent) => [agent.id, agent.name]));
   return details.map((detail) => names.get(detail) ?? detail);
 }
 
-function questionFor(error: { message: string; details: string[] }, flag: keyof Confirm, action: string): Question {
+export function confirmTitle(needs: readonly Need[]): string {
+  if (needs.includes("danger")) return t.confirm.dangerTitle;
+  return needs.includes("edited") ? t.confirm.editedTitle : t.confirm.sharedTitle;
+}
+
+/** Remembers a yes. Returns false when there is nothing new to agree to, since
+ *  asking the same thing again would never end. */
+export function agree(given: Confirm, needs: readonly Need[]): boolean {
+  let isNew = false;
+  for (const need of needs) {
+    if (need === "public" || given[need]) continue;
+    given[need] = true;
+    isNew = true;
+  }
+  return isNew;
+}
+
+function questionFor(error: { message: string; details: string[]; needs: Need[] }, action: string): Question {
   return {
-    title: flag === "edited" ? t.confirm.editedTitle : t.confirm.sharedTitle,
+    title: confirmTitle(error.needs),
     text: error.message,
     details: agentNames(error.details),
     action,
@@ -296,10 +310,8 @@ export async function withConfirm<T>(
     try {
       return await run(confirmField(given));
     } catch (error) {
-      if (!(error instanceof ApiError) || error.code !== "needs_confirmation" || (given.shared && given.edited)) throw error;
-      const flag = neededFlag(error.details, given);
-      if (!(await ask(questionFor(error, flag, action)))) return null;
-      given[flag] = true;
+      if (!(error instanceof ApiError) || error.code !== "needs_confirmation" || !agree(given, error.needs)) throw error;
+      if (!(await ask(questionFor(error, action)))) return null;
     }
   }
 }
@@ -314,7 +326,7 @@ export async function forEach<T>(
   const failed: unknown[] = [];
   let waiting = ids;
   const given: Confirm = {};
-  for (let round = 0; waiting.length > 0 && round < 3; round += 1) {
+  while (waiting.length > 0) {
     const needed: { id: string; error: ApiError }[] = [];
     for (const id of waiting) {
       try {
@@ -326,9 +338,12 @@ export async function forEach<T>(
     }
     if (needed.length === 0) break;
     const details = [...new Set(needed.flatMap(({ error }) => error.details))];
-    const flag = neededFlag(details, given);
-    if (!(await ask(questionFor({ message: needed[0]!.error.message, details }, flag, action)))) break;
-    given[flag] = true;
+    const needs = [...new Set(needed.flatMap(({ error }) => error.needs))];
+    if (!agree(given, needs)) {
+      failed.push(...needed.map(({ error }) => error));
+      break;
+    }
+    if (!(await ask(questionFor({ message: needed[0]!.error.message, details, needs }, action)))) break;
     waiting = needed.map(({ id }) => id);
   }
   return { done, failed };

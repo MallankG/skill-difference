@@ -17,9 +17,9 @@ const DELAY = Number(process.env.MOCK_DELAY ?? 60);
 const MASK = "••••";
 
 class Failure extends Error {
-  constructor(code, message, details = []) {
+  constructor(code, message, details = [], needs = []) {
     super(message);
-    Object.assign(this, { code, details });
+    Object.assign(this, { code, details, needs });
   }
 }
 const STATUS = { not_found: 404, conflict: 409, needs_confirmation: 409, invalid: 400, unsupported: 400, network: 502, git: 502 };
@@ -66,6 +66,8 @@ let repos = [
   { url: "https://github.com/vercel-labs/agent-skills", new_skills: [{ subpath: "skills/view-transitions", name: "view-transitions" }, { subpath: "skills/react-native", name: "react-native" }] },
 ];
 
+const removedServers = new Map();
+
 // ---- Helpers ----
 
 let counter = 0;
@@ -93,6 +95,7 @@ function row(skill) {
   const broken = skill.problems.some((problem) => problem.kind === "broken_link");
   return {
     ...rest,
+    locations: skill.locations.map((place) => ({ ...place, edited: edited.includes(place.path) })),
     agents: skill.off_id || broken ? [] : [...new Set(skill.locations.flatMap((place) => place.agents))].filter((id) => installed.has(id)),
     content_hash: broken ? null : hash(contents),
     files: Object.keys(contents).length,
@@ -118,11 +121,11 @@ function park(label, items, undo) {
 function needAgreement(places, targets, edited, confirm = {}) {
   const others = [...new Set(places.flatMap((place) => place.agents))].filter((id) => !targets.includes(id) && agentOf(id)?.installed);
   if (others.length > 0 && !confirm.shared) {
-    throw new Failure("needs_confirmation", "These agents read the same folder, so they are affected too.", others.map((id) => agentOf(id).name));
+    throw new Failure("needs_confirmation", "These agents read the same folder, so they are affected too.", others.map((id) => agentOf(id).name), ["shared"]);
   }
   const changed = places.filter((place) => edited.includes(place.path)).map((place) => place.path);
   if (changed.length > 0 && !confirm.edited) {
-    throw new Failure("needs_confirmation", "You edited these copies. They will be moved to the trash.", changed);
+    throw new Failure("needs_confirmation", "You edited these copies. They will be moved to the trash.", changed, ["edited"]);
   }
 }
 
@@ -291,7 +294,7 @@ const api = {
     const list = ids.map(changeable);
     const edited = list.flatMap((skill) => skill.edited);
     if (edited.length > 0 && !confirm?.edited) {
-      throw new Failure("needs_confirmation", "You edited these copies. They will be moved to the trash too.", edited);
+      throw new Failure("needs_confirmation", "You edited these copies. They will be moved to the trash too.", edited, ["edited"]);
     }
     skills = skills.filter((skill) => !list.includes(skill));
     log("delete", list.map((skill) => skill.name).join(", "));
@@ -307,7 +310,7 @@ const api = {
     const skill = changeable(id);
     const shared = skill.locations.filter((place) => place.agents.length > 1);
     if (!skill.slug && shared.length > 0) needAgreement(shared, [shared[0].agents[0]], [], confirm);
-    if (skill.edited.length > 0 && !confirm?.edited) throw new Failure("needs_confirmation", "You edited these copies. They are kept, and come back when you switch the skill on.", skill.edited);
+    if (skill.edited.length > 0 && !confirm?.edited) throw new Failure("needs_confirmation", "You edited these copies. They are kept, and come back when you switch the skill on.", skill.edited, ["edited"]);
     skill.off_id = newId();
     log("switch_off", skill.name);
     return { undo_id: skill.off_id };
@@ -422,7 +425,7 @@ const api = {
   "updates.apply": ({ ids, confirm }) => ids.map(changeable).map((skill) => {
     const result = { slug: skill.slug, detail: null, kept_copies: [] };
     if (skill.update_status !== "available") return { ...result, status: "current" };
-    if (skill.edited.length > 0 && !confirm?.edited) return { ...result, status: "needs_confirmation", detail: "SKILL.md was edited" };
+    if (skill.edited.length > 0 && !confirm?.edited) return { ...result, status: "needs_confirmation", detail: "SKILL.md was edited", needs: ["edited"] };
     saveVersion(skill, "update");
     skill.contents = { ...skill.contents, "SKILL.md": updated(skill.contents["SKILL.md"]), "references/checks.md": "# Checks\n\nRun these before you report.\n" };
     skill.update_status = "current";
@@ -434,6 +437,16 @@ const api = {
     skill.source = source ?? { kind: "local", url: null, reference: null, subpath: null, revision: null };
     skill.update_status = "unknown";
     return {};
+  },
+  "agent_skill.install": ({ targets }) => {
+    let skill = skills.find((item) => item.slug === "manage-skills");
+    if (!skill) {
+      [skill] = makeSkills(1);
+      Object.assign(skill, { id: "lib:manage-skills", slug: "manage-skills", name: "manage-skills", description: "Manage skills with the skill-difference command.", path: `${settings.library_path}/manage-skills`, locations: [], tags: [], starred: false, source: null, update_status: "unknown", versions: [], edited: [] });
+      skills.push(skill);
+    }
+    deploy(skill, targets);
+    return { slug: skill.slug };
   },
   "repos.list": () => repos,
   "repos.dismiss": ({ url, subpath }) => {
@@ -528,15 +541,25 @@ const api = {
     const entry = servers.find((item) => item.agent_id === agent_id);
     const server = entry.servers.find((item) => item.name === name);
     entry.servers = entry.servers.filter((item) => item !== server);
-    return { undo_id: park(name, [{ original: entry.file, link_target: null }], () => entry.servers.push(server)) };
+    const undo_id = newId();
+    removedServers.set(undo_id, () => entry.servers.push(server));
+    return { undo_id };
+  },
+  "mcp.undo": ({ undo_id }) => {
+    const putBack = removedServers.get(undo_id);
+    if (!putBack) throw new Failure("not_found", "That server can no longer be brought back.");
+    putBack();
+    removedServers.delete(undo_id);
+    return {};
   },
   "mcp.switch": ({ agent_id, name, on }) => {
     servers.find((item) => item.agent_id === agent_id).servers.find((item) => item.name === name).on = on;
     return {};
   },
   "backup.status": () => backup,
-  "backup.connect": ({ url, branch }) => {
+  "backup.connect": ({ url, branch, allow_public }) => {
     if (/bad/.test(url)) throw new Failure("git", "Git could not reach this address. Check it, and that you are signed in to Git.");
+    if (/public/.test(url) && !allow_public) throw new Failure("needs_confirmation", "Everybody on the internet can read this repository.", [], ["public"]);
     backup = { ...backup, connected: true, url, branch: branch ?? "main", last_at: null, pending: 1, conflicts: [] };
     history = [];
     return {};
@@ -545,7 +568,7 @@ const api = {
   "backup.run": () => {
     backup = { ...backup, last_at: new Date().toISOString(), pending: 0 };
     history = [{ id: newId(), at: backup.last_at, device: settings.device, message: "2 skills changed" }, ...history];
-    return { pushed: true, pulled: [], conflicts: backup.conflicts.map((item) => item.slug), skipped: [] };
+    return { pushed: ["house-style"], pulled: [], conflicts: backup.conflicts.map((item) => item.slug), skipped: [] };
   },
   "backup.resolve": ({ slug }) => ((backup = { ...backup, conflicts: backup.conflicts.filter((item) => item.slug !== slug) }), {}),
   "backup.history": () => history,
@@ -568,7 +591,7 @@ function copyProject({ id, path, confirm }, to) {
   if (!skill) throw new Failure("not_found", "This skill is no longer in the project.");
   const loses = skill.status === "both_changed" || (to === "library" ? skill.status === "library_newer" : skill.status === "project_newer");
   if (loses && !confirm?.edited) {
-    throw new Failure("needs_confirmation", `This replaces changes in ${to === "library" ? "your library" : "the project"}. They are saved first.`, [to === "library" ? `${settings.library_path}/${skill.slug}` : path]);
+    throw new Failure("needs_confirmation", `This replaces changes in ${to === "library" ? "your library" : "the project"}. They are saved first.`, [to === "library" ? `${settings.library_path}/${skill.slug}` : path], ["edited"]);
   }
   if (!skill.slug) {
     const [added] = makeSkills(1);
@@ -614,8 +637,8 @@ const server = createServer(async (request, response) => {
     return json(200, await api[name](JSON.parse(text || "{}")));
   } catch (error) {
     if (!(error instanceof Failure)) console.error(name, error);
-    const { code = "io", message, details = [] } = error instanceof Failure ? error : { message: "Something went wrong in the mock server." };
-    return json(STATUS[code] ?? 500, { error: { code, message, details } });
+    const { code = "io", message, details = [], needs = [] } = error instanceof Failure ? error : { message: "Something went wrong in the mock server." };
+    return json(STATUS[code] ?? 500, { error: { code, message, details, needs } });
   }
 });
 server.listen(PORT, "127.0.0.1", () => console.log(`http://127.0.0.1:${PORT}/#key=${KEY}`));

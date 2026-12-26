@@ -17,6 +17,8 @@ test("each mark", () => {
   const index = indexByName([mine, twin]);
   const marks = ["one", "two", "three", "four", "five"].map((agent) => presenceOf(mine, agent, index));
   assert.deepEqual(marks, ["link", "copy", "plugin", "differs", "absent"]);
+  const edited = skill("a", at(place("one", { edited: true })));
+  assert.equal(presenceOf(edited, "one", index), "edited");
   assert.equal(presenceOf({ ...mine, off_id: "x", agents: [] }, "one", index), "off");
   const equal = { ...twin, content_hash: mine.content_hash };
   assert.equal(presenceOf(mine, "four", indexByName([mine, equal])), "absent");

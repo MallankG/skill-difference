@@ -1,7 +1,9 @@
 // The HTTP API, exactly as docs/ARCHITECTURE.md describes it.
 
 export type Target = { agent_id: string; project_id?: string };
-export type Confirm = { shared?: boolean; edited?: boolean };
+/** Things a change can need permission for. "public" is only about backups. */
+export type Need = "shared" | "edited" | "danger" | "public";
+export type Confirm = { shared?: boolean; edited?: boolean; danger?: boolean };
 export type Mode = "link" | "copy";
 export type Source = {
   kind: "local" | "archive" | "git" | "skills_sh";
@@ -17,6 +19,8 @@ export type Location = {
   agents: string[];
   origin: "global" | "project" | "plugin";
   project_id: string | null;
+  /** A copy we made that the person changed. */
+  edited: boolean;
 };
 export type Quality = "exact" | "estimate" | "none";
 export type SkillRow = {
@@ -82,6 +86,7 @@ export type UpdateResult = {
   slug: string;
   status: "updated" | "current" | "needs_confirmation" | "error";
   detail: string | null;
+  needs?: Need[];
   kept_copies: string[];
 };
 export type Preset = { id: string; name: string; description: string; icon: string | null; slugs: string[] };
@@ -202,6 +207,7 @@ export type Api = {
   "updates.set_source": [{ id: string; source: Source | null }, Empty];
   "repos.list": [Empty, { url: string; new_skills: { subpath: string; name: string }[] }[]];
   "repos.dismiss": [{ url: string; subpath: string }, Empty];
+  "agent_skill.install": [{ targets: Target[] }, { slug: string }];
   "usage.refresh": [Empty, LogReport];
   "usage.chart": [{ days: number; by: "skill" | "agent" | "project" }, ChartRow[]];
   "insights.duplicates": [Empty, DuplicateGroup[]];
@@ -239,13 +245,14 @@ export type Api = {
   "mcp.list": [Empty, McpAgent[]];
   "mcp.save": [{ agent_id: string; name: string; server: McpServer }, Empty];
   "mcp.remove": [{ agent_id: string; name: string }, { undo_id: string }];
+  "mcp.undo": [{ undo_id: string }, Empty];
   "mcp.switch": [{ agent_id: string; name: string; on: boolean }, Empty];
   "backup.status": [Empty, BackupStatus];
-  "backup.connect": [{ url: string; branch?: string }, Empty];
+  "backup.connect": [{ url: string; branch?: string; allow_public?: boolean }, Empty];
   "backup.disconnect": [Empty, Empty];
   "backup.run": [
     Empty,
-    { pushed: boolean | number; pulled: string[]; conflicts: string[]; skipped: { slug: string; reason: string }[] },
+    { pushed: string[]; pulled: string[]; conflicts: string[]; skipped: { slug: string; reason: string }[] },
   ];
   "backup.resolve": [{ slug: string; keep: "mine" | "theirs" | "both" }, Empty];
   "backup.history": [Empty, { id: string; at: string; device: string; message: string }[]];
@@ -261,10 +268,12 @@ export type Api = {
 export class ApiError extends Error {
   code: string;
   details: string[];
-  constructor(code: string, message: string, details: string[] = []) {
+  needs: Need[];
+  constructor(code: string, message: string, details: string[] = [], needs: Need[] = []) {
     super(message);
     this.code = code;
     this.details = details;
+    this.needs = needs;
   }
 }
 
@@ -317,11 +326,11 @@ export async function call<K extends keyof Api>(name: K, body: Api[K][0]): Promi
   const answer: unknown = await response.json().catch(() => null);
   onConnection("ok");
   if (response.ok) return (answer ?? {}) as Api[K][1];
-  const error = (answer as { error?: { code?: string; message?: string; details?: string[] } } | null)?.error;
-  throw new ApiError(error?.code ?? "io", error?.message ?? `HTTP ${response.status}`, error?.details ?? []);
+  const error = (answer as { error?: { code?: string; message?: string; details?: string[]; needs?: Need[] } } | null)?.error;
+  throw new ApiError(error?.code ?? "io", error?.message ?? `HTTP ${response.status}`, error?.details ?? [], error?.needs ?? []);
 }
 
-/** Without targets there is nothing to ask for, so leave the field out. */
+/** Before the person agreed to anything, leave the field out. */
 export function confirmField(confirm: Confirm): { confirm?: Confirm } {
-  return confirm.shared || confirm.edited ? { confirm } : {};
+  return confirm.shared || confirm.edited || confirm.danger ? { confirm } : {};
 }

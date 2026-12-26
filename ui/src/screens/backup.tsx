@@ -1,7 +1,7 @@
 // Backup to a Git repository, and what to do when two computers disagree.
 
 import { useState } from "preact/hooks";
-import { call, type BackupStatus } from "../api.ts";
+import { ApiError, call, type BackupStatus } from "../api.ts";
 import { ago, dateTime } from "../lib/format.ts";
 import { Button, Empty, Head, Loaded, Note, Switch, TextField } from "../parts/basics.tsx";
 import { skillHref } from "./skills.tsx";
@@ -26,7 +26,15 @@ function Connect({ onDone }: { onDone: () => Promise<void> }) {
   const connect = async () => {
     if (!url.trim()) return;
     await change(async () => {
-      await call("backup.connect", { url: url.trim(), ...(branch.trim() ? { branch: branch.trim() } : {}) });
+      const body = { url: url.trim(), ...(branch.trim() ? { branch: branch.trim() } : {}) };
+      try {
+        await call("backup.connect", body);
+      } catch (error) {
+        if (!(error instanceof ApiError) || !error.needs.includes("public")) throw error;
+        const yes = await ask({ title: t.backup.publicTitle, text: error.message, action: t.backup.connect, danger: true });
+        if (!yes) return null;
+        await call("backup.connect", { ...body, allow_public: true });
+      }
       return { text: t.backup.connected };
     });
     await onDone();

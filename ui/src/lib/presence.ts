@@ -2,7 +2,7 @@
 
 import type { AgentRow, SkillRow } from "../api.ts";
 
-export type Presence = "link" | "copy" | "plugin" | "differs" | "off" | "absent";
+export type Presence = "link" | "copy" | "plugin" | "differs" | "edited" | "off" | "absent";
 
 function sameName(name: string): string {
   return name.trim().toLowerCase();
@@ -25,6 +25,7 @@ export function presenceOf(skill: SkillRow, agent: string, byName: Map<string, S
   if (skill.off_id !== null) return places.length > 0 ? "off" : "absent";
   if (skill.agents.includes(agent) || places.length > 0) {
     if (places.some((place) => place.origin === "plugin")) return "plugin";
+    if (places.some((place) => place.edited)) return "edited";
     return places.some((place) => place.is_link) ? "link" : "copy";
   }
   const other = byName

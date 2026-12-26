@@ -126,6 +126,8 @@ function Unused(props: { ids: string[]; unknown_ids: string[]; tracked_since: st
   const unknown = useRows(props.unknown_ids);
   const sorted = useMemo(() => [...rows].sort((a, b) => a.usage.runs - b.usage.runs || a.name.localeCompare(b.name)), [rows]);
   const tracked = props.tracked_since ? Math.floor((Date.now() - Date.parse(props.tracked_since)) / 86_400_000) : 0;
+  const isShort = tracked < props.days;
+  const none = unknown.length === 0 ? t.cleanup.noUnusedText : props.tracked_since === null ? t.cleanup.nothingKnown : isShort ? t.cleanup.tooShort : t.cleanup.noUnusedText;
   return (
     <>
       <div class="lead">
@@ -137,11 +139,11 @@ function Unused(props: { ids: string[]; unknown_ids: string[]; tracked_since: st
         </Field>
         <p class="muted">{props.tracked_since ? t.cleanup.trackedSince(day(props.tracked_since, true)) : t.cleanup.notTracked}</p>
       </div>
-      {props.tracked_since && tracked < props.days && (
+      {props.tracked_since && isShort && (
         <Note tone="warning">{t.cleanup.shortHistory(tracked, props.days)}</Note>
       )}
       {sorted.length === 0
-        ? <Empty title={t.cleanup.noUnusedTitle} text={unknown.length > 0 && props.tracked_since === null ? t.cleanup.nothingKnown : t.cleanup.noUnusedText} />
+        ? <Empty title={t.cleanup.noUnusedTitle} text={none} />
         : <TidyList rows={sorted} valueLabel={t.skills.lastUsed} value={(skill) => ago(skill.usage.last_at) || t.usage.never} />}
       {unknown.length > 0 && (
         <details class="unknown">

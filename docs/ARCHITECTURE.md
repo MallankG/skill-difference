@@ -6,7 +6,7 @@ in the terminal. Both call the same library functions.
 
 ```
 page (ui/, TypeScript) ─ HTTP + key ─┐
-command line (src/main.rs) ──────────┼─> library functions ─> files + SQLite
+command line (src/cli/) ─────────────┼─> library functions ─> files + SQLite
 background service ──────────────────┘
 ```
 
@@ -18,7 +18,8 @@ background service ──────────────────┘
    we did not create: return `Code::Conflict` with the path in `details`.
 3. **Ask before surprises.** When an action affects more agents than asked, or
    files the person edited, return `Code::NeedsConfirmation` and change nothing.
-   The caller repeats it with `Confirm`.
+   The error's `needs` lists what to agree to, and the caller repeats the action
+   with `Confirm`.
 4. **Check first, then change.** Check the whole batch before touching anything.
    If a later step fails, undo the earlier ones.
 5. **Take `app.write_lock()` once**, in the outermost public function that
@@ -50,25 +51,37 @@ library stay where they are. Nothing is moved into the library until asked.
 | `agents`, `scan`, `metadata` | Which agents exist and what is in their folders |
 | `library` | Install, deploy, undeploy, delete, on/off, versions, edit, adopt |
 | `sources`, `market`, `safety`, `updates` | Getting skills, checking them, keeping them new |
+| `catalog` | Joins a scan with the library, labels, presets, use and switched-off skills |
 | `usage`, `insights` | Counting use, duplicates, unused skills, context cost |
 | `organize`, `projects` | Tags, notes, stars, presets, project folders |
 | `mcp`, `backup`, `service` | MCP servers, Git backup, background service |
-| `api`, `server`, `main` | The same functions over HTTP and the command line |
+| `settings`, `release`, `system` | Settings, the check for a newer version, opening folders and pages |
+| `agent_skill` | Installs `assets/manage-skills`, which teaches agents our command line |
+| `api` | Every action by name, with JSON in and out |
+| `server`, `main` and `cli/` | The API over HTTP, and the command line |
 
 ## HTTP API
 
 Every call is `POST /api/<name>` with a JSON body and the header
 `X-Skill-Difference-Key`. Success returns JSON. Failure returns
-`{"error": {"code", "message", "details": []}}` and a 4xx or 5xx status.
+`{"error": {"code", "message", "details": [], "needs": []}}` and a 4xx or 5xx
+status. Unknown fields in a body are an error. A body can have at most 4 MB.
 `code` is one of `not_found`, `conflict`, `needs_confirmation`, `invalid`,
-`unsupported`, `network`, `git`, `io`, `database`.
+`unsupported`, `network`, `git`, `io`, `database`. With `needs_confirmation`,
+`needs` lists what the person must agree to: `shared` (other agents are affected),
+`edited` (files they changed), `danger` (new risks in an update) or `public`
+(everybody can read the backup). The first three are the fields of `Confirm`.
+
+Status: 400 `invalid` and `unsupported`, 404 `not_found`, 409 `conflict` and
+`needs_confirmation`, 502 `network` and `git`, 500 the rest. 401 is a wrong key
+and 403 a wrong `Host` or `Origin`.
 
 The server listens on 127.0.0.1 only. It refuses requests whose `Host` is not
 its own address, whose `Origin` is another site, or whose key is wrong. The key
 is random for each start and reaches the page in the address after `#`, which
 browsers never send to a server.
 
-Types: `Target = {agent_id, project_id?}`, `Confirm = {shared?, edited?}`,
+Types: `Target = {agent_id, project_id?}`, `Confirm = {shared?, edited?, danger?}`,
 `Source = {kind: local|archive|git|skills_sh, url, reference, subpath, revision}`,
 `Mode = "link" | "copy"`. Times are RFC 3339 text. `?` marks an optional field.
 
@@ -81,7 +94,7 @@ Types: `Target = {agent_id, project_id?}`, `Confirm = {shared?, edited?}`,
 | `skills.read_file` | `{id, path}` | `{text: string \| null, reason?: "binary" \| "too_large"}` |
 | `skills.edit` | `{id, path, text, expected_hash}` | `{content_hash, kept_copies: path[]}` |
 | `skills.deploy` | `{ids, targets: Target[], mode?}` | `{}` (a disk skill is adopted first) |
-| `skills.undeploy` | `{ids, targets, confirm?}` | `{undo_ids: string[]}` |
+| `skills.undeploy` | `{ids, targets, confirm?}` | `{undo_ids: string[]}` (disk skills too) |
 | `skills.delete` | `{ids, confirm?}` | `{undo_id}` |
 | `skills.switch_off` | `{id, confirm?}` | `{undo_id}` |
 | `skills.switch_on` | `{id}` (the `off_id`) | `{}` |
@@ -92,14 +105,15 @@ Types: `Target = {agent_id, project_id?}`, `Confirm = {shared?, edited?}`,
 | `skills.restore_version` | `{id, version_id}` | `{kept_copies}` |
 | `tags.rename` / `tags.delete` | `{tag, to}` / `{tag}` | `{}` |
 | `trash.list` | `{}` | `Parked[]` |
-| `trash.restore` / `trash.delete_forever` | `{id}` | `{}` |
+| `trash.restore` / `trash.delete_forever` | `{id}` | `{}` (restore also takes an `off_id`) |
 
 ```ts
 type SkillRow = {
   id: string; slug: string | null; name: string; description: string | null;
   path: string; content_hash: string | null;
   locations: { path: string; is_link: boolean; agents: string[];
-               origin: "global" | "project" | "plugin"; project_id: string | null }[];
+               origin: "global" | "project" | "plugin"; project_id: string | null;
+               edited: boolean }[];  // a copy we made that the person changed
   agents: string[];              // installed agents that can use it now
   files: number; bytes: number;
   problems: { kind: string; detail?: string }[];
@@ -127,8 +141,9 @@ type Parked = { id: string; kind: string; label: string; at: string;
 | `market.board` | `{board: "hot" \| "trending" \| "all"}` | `MarketSkill[]` |
 | `updates.check` | `{ids?}` | `[{slug, status, detail}]` |
 | `updates.preview` | `{id}` | `{changes: FileChange[], loses: path[], findings: Finding[]}` |
-| `updates.apply` | `{ids, confirm?}` | `[{slug, status: "updated" \| "current" \| "needs_confirmation" \| "error", detail, kept_copies}]` |
+| `updates.apply` | `{ids, confirm?}` | `[{slug, status: "updated" \| "current" \| "needs_confirmation" \| "error", detail, needs?, kept_copies}]` |
 | `updates.set_source` | `{id, source: Source \| null}` | `{}` |
+| `agent_skill.install` | `{targets}` | `{slug}` |
 | `repos.list` / `repos.dismiss` | `{}` / `{url, subpath}` | `[{url, new_skills: [{subpath, name}]}]` / `{}` |
 
 ```ts
@@ -177,13 +192,14 @@ type AgentRow = { id: string; name: string; skills_dir: string; project_dir: str
 
 | Name | Body | Returns |
 | --- | --- | --- |
-| `mcp.list` | `{}` | `[{agent_id, file, error, servers: McpServer[]}]` |
+| `mcp.list` | `{}` | installed agents, and others with a settings file: `[{agent_id, file, error, servers: McpServer[]}]` |
 | `mcp.save` | `{agent_id, name, server: McpServer}` | `{}` |
 | `mcp.remove` / `mcp.switch` | `{agent_id, name}` / `{agent_id, name, on}` | `{undo_id}` / `{}` |
+| `mcp.undo` | `{undo_id}` | `{}` |
 | `backup.status` | `{}` | `{connected, url, branch, device, auto, last_at, pending, error, conflicts: [{slug}]}` |
-| `backup.connect` | `{url, branch?}` | `{}` |
+| `backup.connect` | `{url, branch?, allow_public?}` | `{}` |
 | `backup.disconnect` | `{}` | `{}` |
-| `backup.run` | `{}` | `{pushed, pulled: slug[], conflicts: slug[], skipped: [{slug, reason}]}` |
+| `backup.run` | `{}` | `{pushed: slug[], pulled: slug[], conflicts: slug[], skipped: [{slug, reason}]}` |
 | `backup.resolve` | `{slug, keep: "mine" \| "theirs" \| "both"}` | `{}` |
 | `backup.history` | `{}` | `[{id, at, device, message}]` |
 | `backup.restore` | `{id}` | `{}` |
@@ -192,6 +208,17 @@ type AgentRow = { id: string; name: string; skills_dir: string; project_dir: str
 | `activity.list` | `{limit?}` | `[{at, action, detail}]` |
 | `app.info` | `{}` | `{version, data_folder, platform, latest_version: string \| null}` |
 
+`latest_version` is set only when a check found a newer version. The check asks
+GitHub at most once a day, and never when `check_every_hours` is 0.
+
 `McpServer = {name, on, transport: "stdio" | "http", command: string | null, args: string[],
 url: string | null, env: {[name]: string}, headers: {[name]: string}}`. Secret
 values are returned as `"••••"`. Sending `"••••"` back keeps the stored value.
+
+## Command line
+
+`skill-difference help` lists the commands. With `--json`, a command prints the
+answer of the API and writes errors to stderr as `{"error": {...}}`. The exit code
+is 1 for an error and 2 for a command that is written wrong. Skills can be named
+by id, slug or name. When a name fits several, the error lists their ids.
+`--dry-run` answers have `dry_run: true` and change nothing.

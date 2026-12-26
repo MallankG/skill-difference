@@ -48,7 +48,7 @@ export function MarkHeads({ agents, codes }: { agents: AgentRow[]; codes: Map<st
   );
 }
 
-const LEGEND: Presence[] = ["link", "copy", "differs", "plugin", "off", "absent"];
+const LEGEND: Presence[] = ["link", "copy", "edited", "differs", "plugin", "off", "absent"];
 
 export function Legend({ agents, codes }: { agents: AgentRow[]; codes: Map<string, string> }) {
   const sample = codes.get(agents[0]?.id ?? "") ?? "CC";

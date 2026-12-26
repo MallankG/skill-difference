@@ -291,6 +291,30 @@ await check("MCP servers: switch, edit without losing secrets, remove, undo", as
   await page.getByText("github", { exact: true }).waitFor();
 });
 
+await check("an agent can learn to manage skills", async (page) => {
+  await to(page, "settings");
+  await button(page, "Add to agents").click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Codex", { exact: false }).first().check();
+  await dialog.getByRole("button", { name: /^Add to \d/ }).click();
+  await toast(page, "Added to");
+  await page.getByRole("link", { name: "Look at the skill" }).click();
+  await page.getByRole("switch", { name: "Use in Codex" }).waitFor();
+  assert.match(page.url(), /manage-skills/);
+});
+
+await check("a public backup needs a yes", async (page) => {
+  await to(page, "backup");
+  await button(page, "Disconnect").click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Disconnect" }).click();
+  await page.getByLabel("Repository").fill("https://github.com/sam/public-skills");
+  await button(page, "Connect").click();
+  const dialog = page.getByRole("alertdialog", { name: "Everybody can read this repository" });
+  await dialog.waitFor();
+  await dialog.getByRole("button", { name: "Connect" }).click();
+  await toast(page, "Connected");
+});
+
 await check("trash: put back, and delete for good after a question", async (page) => {
   for (const name of ["api-review", "brainstorming"]) {
     await row(page, name).focus();

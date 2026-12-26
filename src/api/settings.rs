@@ -9,13 +9,21 @@ use crate::backup::{self, Keep};
 use crate::error::Result;
 use crate::mcp::{self, McpServer};
 use crate::settings::Change;
-use crate::{release, service, settings};
+use crate::{agents, release, service, settings};
 
 const DEFAULT_ACTIVITY: u32 = 100;
 const MAX_ACTIVITY: u32 = 1000;
 
 pub fn mcp(app: &App, _: Nothing) -> Result<Value> {
-    answer(mcp::list(app)?)
+    let installed: Vec<String> = agents::rows(app)?
+        .into_iter()
+        .filter(|agent| agent.installed && agent.enabled)
+        .map(|agent| agent.id)
+        .collect();
+    let mut agents = mcp::list(app)?;
+    // Settings that are there are shown, whatever happened to the agent.
+    agents.retain(|agent| installed.contains(&agent.agent_id) || agent.file.exists());
+    answer(agents)
 }
 
 #[derive(Deserialize)]

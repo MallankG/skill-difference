@@ -257,9 +257,10 @@ summary { cursor: pointer; }
 .mark.link { background: var(--accent); color: var(--on-accent); }
 .mark.copy { border-color: var(--accent); color: var(--accent); }
 .mark.plugin { background: var(--line); color: var(--ink); }
-/* The cut corner says: the same name, but not the same thing. */
+/* The cut corner says: not the same as the original. */
+.mark.edited { border-color: var(--accent); color: var(--accent); }
 .mark.differs { border-color: var(--differs); color: var(--differs); background: var(--differs-tint); }
-.mark.differs::after { content: ""; position: absolute; right: -1.5px; bottom: -1.5px; width: 0.5rem; height: 0.5rem; background: var(--differs); clip-path: polygon(100% 0, 100% 100%, 0 100%); border-bottom-right-radius: 0.1875rem; }
+.mark:is(.differs, .edited)::after { content: ""; position: absolute; right: -1.5px; bottom: -1.5px; width: 0.5rem; height: 0.5rem; background: var(--differs); clip-path: polygon(100% 0, 100% 100%, 0 100%); border-bottom-right-radius: 0.1875rem; }
 .mark.off { border: 1.5px dashed var(--line-strong); color: var(--ink-soft); text-decoration: line-through; }
 .mark.absent b { display: none; }
 .mark.absent::after { content: ""; width: 0.25rem; height: 0.25rem; border-radius: 50%; background: var(--line-strong); opacity: 0.55; }
@@ -370,7 +371,7 @@ summary { cursor: pointer; }
 .agent-switches .mark { width: 1.75rem; height: 1.5rem; font-size: 0.75rem; }
 .agent-name { display: block; font-weight: 500; line-height: 1.3; }
 .agent-state { display: block; font-size: 0.8125rem; line-height: 1.3; color: var(--ink-soft); }
-.agent-switches .differs .agent-state { color: var(--differs); }
+.agent-switches :is(.differs, .edited) .agent-state { color: var(--differs); }
 
 .facts > div { display: grid; grid-template-columns: 9rem minmax(0, 1fr); gap: 0.75rem; padding: 0.25rem 0; }
 .facts dt { color: var(--ink-soft); }

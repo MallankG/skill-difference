@@ -1,8 +1,10 @@
 import { useMemo, useState } from "preact/hooks";
-import { call, type Settings } from "../api.ts";
+import { call, type Settings, type Target } from "../api.ts";
 import { countBy } from "../lib/filter.ts";
 import { Button, Choice, CopyButton, Empty, Field, Head, Path, Select, Switch, TextField } from "../parts/basics.tsx";
 import { Dialog } from "../parts/dialog.tsx";
+import { skillHref } from "./skills.tsx";
+import { PickAgentsDialog } from "../parts/agent-picker.tsx";
 import { applySettings, change, messageOf, start, TEXT_SIZES, useLoad, useStore } from "../store.ts";
 import { LANGUAGES, t } from "../text/index.ts";
 
@@ -55,6 +57,7 @@ export function SettingsScreen() {
         <SavedText label={t.settings.library} hint={t.settings.libraryHint} value={settings.library_path} onSave={(library_path) => save({ library_path })} />
         <Tags />
       </section>
+      <AgentSkill />
       <section class="block settings">
         <h2>{t.settings.automatic}</h2>
         <Field label={t.settings.check}>
@@ -96,6 +99,29 @@ export function SettingsScreen() {
         </section>
       )}
     </div>
+  );
+}
+
+/** Lets an agent manage skills with our command. */
+function AgentSkill() {
+  const [open, setOpen] = useState(false);
+  const installed = useStore((state) => state.byId.has("lib:manage-skills"));
+  const install = (targets: Target[]) => change(async () => {
+    await call("agent_skill.install", { targets });
+    return { text: t.settings.agentSkillAdded(targets.length) };
+  });
+  return (
+    <section class="block settings">
+      <h2>{t.settings.agentSkill}</h2>
+      <p class="muted">{t.settings.agentSkillText}</p>
+      <div class="empty-actions">
+        <Button onClick={() => setOpen(true)}>{t.settings.agentSkillAdd}</Button>
+        {installed && <a href={skillHref("lib:manage-skills")}>{t.settings.agentSkillOpen}</a>}
+      </div>
+      {open && (
+        <PickAgentsDialog noMode title={t.settings.agentSkillAdd} action={t.picker.addTo} onClose={() => setOpen(false)} onPick={install} />
+      )}
+    </section>
   );
 }
 

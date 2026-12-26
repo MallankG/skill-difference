@@ -31,7 +31,7 @@ export function McpScreen({ agent: wanted }: { agent: string | undefined }) {
   const remove = async (agent: McpAgent, server: McpServer) => {
     await change(async () => {
       const { undo_id } = await call("mcp.remove", { agent_id: agent.agent_id, name: server.name });
-      return { text: t.mcp.removed(server.name, nameOf(agent.agent_id)), undo: [undo_id] };
+      return { text: t.mcp.removed(server.name, nameOf(agent.agent_id)), undo: async () => void (await call("mcp.undo", { undo_id })) };
     }, []);
     await reload();
   };
