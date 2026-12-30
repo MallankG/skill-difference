@@ -412,6 +412,7 @@ export const zhTW: Text = {
       data: "資料與 AI", testing: "測試", cloud: "雲端與伺服器", security: "安全", media: "影片、圖片與聲音", business: "商業與產品",
     },
     recent: (short) => `最近兩週 ${short} 次`,
+    how: "依最近兩週與之前兩週的安裝次數比較排序。每個儲存庫只顯示一個技能。",
     trending: "正在流行",
     popular: "安裝最多",
     rising: "流行",

@@ -413,6 +413,7 @@ export const es: Text = {
       data: "Datos e IA", testing: "Pruebas", cloud: "Nube y servidores", security: "Seguridad", media: "Vídeo, imagen y sonido", business: "Negocio y producto",
     },
     recent: (short) => `${short} en dos semanas`,
+    how: "La tendencia compara las instalaciones de las dos últimas semanas con las dos anteriores. Una skill de cada repositorio.",
     trending: "En tendencia",
     popular: "Más instaladas",
     rising: "En tendencia",

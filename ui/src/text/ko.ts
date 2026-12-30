@@ -412,6 +412,7 @@ export const ko: Text = {
       data: "데이터 및 AI", testing: "테스트", cloud: "클라우드 및 서버", security: "보안", media: "영상, 이미지, 소리", business: "비즈니스 및 제품",
     },
     recent: (short) => `최근 2주 ${short}회`,
+    how: "최근 2주의 설치 수를 그 전 2주와 비교한 순서입니다. 저장소마다 스킬 하나만 보여 줍니다.",
     trending: "지금 인기 상승 중",
     popular: "가장 많이 설치됨",
     rising: "인기 상승",

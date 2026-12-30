@@ -36,6 +36,7 @@ function Everything() {
     <Loaded data={data} error={error} retry={reload}>
       {(found) => (
         <>
+          <p className="muted how">{t.discover.how}</p>
           <div className="columns">
             <Ranking title={t.discover.trending} skills={found.trending} />
             <Ranking title={t.discover.popular} skills={found.popular} />
@@ -69,7 +70,7 @@ function OneUse({ id }: { id: UseCase }) {
         <>
           {found.trending.length > 0 && <Ranking title={t.discover.trending} skills={found.trending} />}
           {found.popular.length > 0 && <Ranking title={t.discover.popular} skills={found.popular} />}
-          <p className="muted">{t.discover.sorted}</p>
+          <p className="muted">{t.discover.how} {t.discover.sorted}</p>
         </>
       )}
     </Loaded>

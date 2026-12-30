@@ -52,7 +52,7 @@ library stay where they are. Nothing is moved into the library until asked.
 | `library` | Install, deploy, undeploy, delete, on/off, versions, edit, adopt |
 | `sources`, `market`, `safety`, `updates` | Getting skills, checking them, keeping them new |
 | `finder` | Finds skills for a need or a project: your own first, then skills.sh with facts from GitHub |
-| `discover` | What is popular on skills.sh, also sorted by use. Trending is our own count: skills.sh gives the installs of each week, and we compare the last two weeks with the two before |
+| `discover` | What is popular on skills.sh, also sorted by use. Trending is our own count: skills.sh gives the installs of each week, and we compare the last two weeks with the two before. Answers are kept for 12 hours in `cache/skills-sh/`, and an older one is used when skills.sh is busy |
 | `secrets` | Finds passwords and keys in a skill. What it returns is always masked |
 | `create` | Starts a new skill from a template |
 | `catalog` | Joins a scan with the library, labels, presets, use and switched-off skills |

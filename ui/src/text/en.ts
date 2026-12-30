@@ -413,6 +413,7 @@ export const en = {
       data: "Data and AI", testing: "Testing", cloud: "Cloud and servers", security: "Security", media: "Video, images and sound", business: "Business and product",
     },
     recent: (short: string) => `${short} in two weeks`,
+    how: "Trending compares the installs of the last two weeks with the two weeks before. One skill from each repository.",
     trending: "Trending now",
     popular: "Most installed",
     rising: "Trending",

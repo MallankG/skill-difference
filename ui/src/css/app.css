@@ -459,7 +459,11 @@
   .use-cases a[aria-current] { @apply border-primary bg-primary text-primary-foreground; }
   .columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(24rem, 100%), 1fr)); gap: 1rem; align-items: start; }
   .columns > .panel { margin: 0; }
-  .by-use { @apply mt-6; }
+  .how {
+  margin-bottom: 16px;
+}
+
+.by-use { @apply mt-6; }
   .by-use + .muted { margin-bottom: 1rem; }
   .rank { @apply w-5 flex-none text-right text-sm text-muted-foreground tabular-nums; }
   .reads { @apply grid list-disc gap-1 pl-5; }

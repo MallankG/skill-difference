@@ -4,17 +4,23 @@
 //! network.
 
 use std::collections::HashSet;
+use std::fs;
+use std::path::Path;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
 use crate::app::App;
 use crate::error::{Code, Error, Result};
+use crate::files;
 use crate::library::SourceKind;
 use crate::sources::{self, Request};
 
 const SITE: &str = "https://skills.sh";
 const TIMEOUT: Duration = Duration::from_secs(15);
+/// How long a saved answer counts as new. skills.sh counts installs by the
+/// week, and it refuses to answer when it is asked too often.
+const FRESH: Duration = Duration::from_secs(12 * 60 * 60);
 const MAX_BYTES: u64 = 5 * 1024 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -48,7 +54,47 @@ pub struct Popular {
 
 /// One page of the most installed skills, 200 on each. The first page is 0.
 pub fn popular(app: &App, page: usize) -> Result<Vec<Popular>> {
-    read_popular(&fetch(app, &format!("/api/skills/all-time/{page}"), &[])?)
+    let folder = app.data.join("cache").join("skills-sh");
+    saved(&folder.join(format!("page-{page}.json")), read_popular, || {
+        fetch(app, &format!("/api/skills/all-time/{page}"), &[])
+    })
+}
+
+/// Like `search`, but the answer may be some hours old. Only for our own fixed
+/// questions, because the question is part of the file name.
+pub(crate) fn known_search(app: &App, query: &'static str) -> Result<Vec<MarketSkill>> {
+    let folder = app.data.join("cache").join("skills-sh");
+    saved(&folder.join(format!("search-{}.json", query.replace(' ', "-"))), read_search, || {
+        fetch(app, "/api/search", &[("q", query), ("limit", "50")])
+    })
+}
+
+/// Takes the saved answer while it is new. An old one is still better than
+/// nothing when skills.sh does not answer.
+fn saved<T>(
+    file: &Path,
+    read: fn(&str) -> Result<T>,
+    ask: impl FnOnce() -> Result<String>,
+) -> Result<T> {
+    let old = || fs::read_to_string(file).ok().and_then(|text| read(&text).ok());
+    let age = fs::metadata(file).and_then(|meta| meta.modified()).map(|at| at.elapsed());
+    if matches!(age, Ok(Ok(age)) if age < FRESH)
+        && let Some(answer) = old()
+    {
+        return Ok(answer);
+    }
+    match ask().and_then(|text| read(&text).map(|answer| (text, answer))) {
+        Ok((text, answer)) => {
+            // Without the file we only ask again next time.
+            if let Some(folder) = file.parent()
+                && fs::create_dir_all(folder).is_ok()
+            {
+                let _ = files::write_file(file, text.as_bytes());
+            }
+            Ok(answer)
+        }
+        Err(error) => old().ok_or(error),
+    }
 }
 
 /// Speaks to websites the way the settings ask for.
@@ -184,6 +230,27 @@ mod tests {
         assert_eq!(found, [("a/b@one", 2), ("a/b@two", 0)]);
         assert_eq!(popular[1].skill.name, "two");
         assert_eq!(read_popular(r#"{"error":"Invalid view"}"#).unwrap_err().code, Code::Network);
+    }
+
+    #[test]
+    fn answers_are_saved_and_help_when_the_site_is_busy() {
+        let home = tempfile::tempdir().unwrap();
+        let file = home.path().join("cache/page-0.json");
+        let busy = || Err(Error::new(Code::Network, "busy"));
+        assert_eq!(saved(&file, read_search, busy).unwrap_err().message, "busy");
+
+        let text = r#"{"skills":[{"source":"a/b","skillId":"one"}]}"#;
+        assert_eq!(saved(&file, read_search, || Ok(text.into())).unwrap().len(), 1);
+        let never = || panic!("a new answer is there already");
+        assert_eq!(saved(&file, read_search, never).unwrap().len(), 1);
+
+        let long_ago = std::time::SystemTime::now() - 2 * FRESH;
+        fs::File::options().write(true).open(&file).unwrap().set_modified(long_ago).unwrap();
+        assert_eq!(saved(&file, read_search, busy).unwrap().len(), 1);
+        // An answer we cannot read does not replace a good one.
+        assert_eq!(saved(&file, read_search, || Ok("<html>".into())).unwrap().len(), 1);
+        assert_eq!(fs::read_to_string(&file).unwrap(), text);
+        assert!(saved(&file, read_search, || Ok(r#"{"skills":[]}"#.into())).unwrap().is_empty());
     }
 
     #[test]

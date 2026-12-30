@@ -9,10 +9,7 @@
 //! its name or its repository says so. This is a help for looking around, and
 //! some skills end up in no group.
 
-use std::collections::{HashMap, HashSet};
-use std::hash::Hash;
-use std::sync::{LazyLock, Mutex};
-use std::time::{Duration, Instant};
+use std::collections::HashSet;
 
 use serde::Serialize;
 
@@ -26,14 +23,10 @@ use crate::market::{self, MarketSkill, Popular};
 const PAGES: usize = 10;
 /// Below this, a few installs more would already look like a big change.
 const MIN_RECENT: u64 = 500;
-/// One repository should not fill the whole list.
-const MAX_OF_ONE_SOURCE: usize = 2;
 const MAX_TRENDING: usize = 12;
 /// How many skills each group shows on the first page.
 const MAX_ON_CARD: usize = 4;
 const MAX_POPULAR: usize = 40;
-/// The boards change slowly, and moving between screens should be quick.
-const FRESH: Duration = Duration::from_secs(10 * 60);
 
 pub struct UseCase {
     pub id: &'static str,
@@ -83,6 +76,8 @@ pub const USE_CASES: &[UseCase] = &[
             "postgres",
             "database",
             "tdd",
+            "game",
+            "threejs",
         ],
         unless: &["site", "notion"],
         searches: &["react", "backend", "code review", "debugging"],
@@ -140,12 +135,11 @@ pub const USE_CASES: &[UseCase] = &[
             "twitter",
             "tiktok",
             "newsletter",
-            "email",
             "launch",
             "audience",
             "geo",
         ],
-        unless: &["cloudflare", "service", "resend"],
+        unless: &["readiness", "cloudflare", "service", "resend"],
         searches: &["marketing", "seo", "copywriting", "social media"],
     },
     UseCase {
@@ -168,7 +162,7 @@ pub const USE_CASES: &[UseCase] = &[
             "story",
             "book",
         ],
-        unless: &["skills", "skill", "code", "tests", "plans", "grill"],
+        unless: &["game", "skills", "skill", "code", "tests", "plans", "grill"],
         searches: &["writing", "documentation", "blog", "translate"],
     },
     UseCase {
@@ -210,7 +204,6 @@ pub const USE_CASES: &[UseCase] = &[
             "rag",
             "ml",
             "prompt",
-            "model",
             "research",
             "embedding",
             "langchain",
@@ -283,7 +276,7 @@ pub const USE_CASES: &[UseCase] = &[
         id: "media",
         words: &[
             "video", "image", "images", "audio", "remotion", "music", "photo", "podcast", "speech",
-            "voice", "youtube", "ffmpeg", "3d", "threejs", "game",
+            "voice", "youtube", "ffmpeg",
         ],
         unless: &[],
         searches: &["video", "image", "audio", "remotion"],
@@ -351,37 +344,16 @@ pub struct OneUseCase {
 
 trait Web: Sync {
     fn popular(&self, page: usize) -> Result<Vec<Popular>>;
-    fn search(&self, query: &str) -> Result<Vec<MarketSkill>>;
-}
-
-/// Answers of skills.sh, by what was asked.
-struct Known<Question, Answer>(LazyLock<Mutex<HashMap<Question, (Instant, Answer)>>>);
-
-static PAGES_READ: Known<usize, Vec<Popular>> = Known(LazyLock::new(Mutex::default));
-static SEARCHES: Known<String, Vec<MarketSkill>> = Known(LazyLock::new(Mutex::default));
-
-impl<Question: Eq + Hash, Answer: Clone> Known<Question, Answer> {
-    fn or(&self, question: Question, ask: impl FnOnce() -> Result<Answer>) -> Result<Answer> {
-        let known = || self.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-        if let Some((at, answer)) = known().get(&question)
-            && at.elapsed() < FRESH
-        {
-            return Ok(answer.clone());
-        }
-        // The lock is free while we wait for the answer.
-        let answer = ask()?;
-        known().insert(question, (Instant::now(), answer.clone()));
-        Ok(answer)
-    }
+    fn search(&self, query: &'static str) -> Result<Vec<MarketSkill>>;
 }
 
 impl Web for App {
     fn popular(&self, page: usize) -> Result<Vec<Popular>> {
-        PAGES_READ.or(page, || market::popular(self, page))
+        market::popular(self, page)
     }
 
-    fn search(&self, query: &str) -> Result<Vec<MarketSkill>> {
-        SEARCHES.or(query.to_string(), || market::search(self, query))
+    fn search(&self, query: &'static str) -> Result<Vec<MarketSkill>> {
+        market::known_search(self, query)
     }
 }
 
@@ -399,11 +371,11 @@ fn trends_with(app: &App, web: &dyn Web) -> Result<Trends> {
         .map(|one| {
             let fitting: Vec<_> =
                 everything.iter().filter(|skill| one.has(skill)).cloned().collect();
-            Group { id: one.id, skills: list.rows(few_of_each(fitting), MAX_ON_CARD) }
+            Group { id: one.id, skills: list.rows(first_of_each(fitting), MAX_ON_CARD) }
         })
         .collect();
     Ok(Trends {
-        trending: list.rows(few_of_each(list.board.trending()), MAX_TRENDING),
+        trending: list.rows(first_of_each(list.board.trending()), MAX_TRENDING),
         popular: list.rows(list.board.all(), MAX_TRENDING),
         use_cases,
     })
@@ -441,7 +413,7 @@ fn use_case_with(app: &App, web: &dyn Web, id: &str) -> Result<OneUseCase> {
     popular.retain(|skill| one.has(skill));
     popular.sort_by_key(|skill| std::cmp::Reverse(skill.installs));
     Ok(OneUseCase {
-        trending: list.rows(few_of_each(trending), MAX_TRENDING),
+        trending: list.rows(first_of_each(trending), MAX_TRENDING),
         popular: list.rows(popular, MAX_POPULAR),
     })
 }
@@ -450,20 +422,12 @@ fn finished<T>(thread: std::thread::ScopedJoinHandle<'_, Result<T>>) -> Result<T
     thread.join().unwrap_or_else(|_| Err(Error::invalid("The search failed.")))
 }
 
-/// Keeps the order, and drops repeats and what one repository has too much of.
-fn few_of_each(skills: Vec<MarketSkill>) -> Vec<MarketSkill> {
+/// The first skill of each repository. People often install a whole collection
+/// at once, and then all its skills grow by the same number.
+fn first_of_each(mut skills: Vec<MarketSkill>) -> Vec<MarketSkill> {
     let mut seen = HashSet::new();
-    let mut of_source: HashMap<String, usize> = HashMap::new();
+    skills.retain(|skill| seen.insert(skill.source.clone()));
     skills
-        .into_iter()
-        .filter(|skill| {
-            seen.insert(skill.id.clone()) && {
-                let count = of_source.entry(skill.source.clone()).or_default();
-                *count += 1;
-                *count <= MAX_OF_ONE_SOURCE
-            }
-        })
-        .collect()
 }
 
 /// The most installed skills, and which of them grow.
@@ -517,8 +481,9 @@ fn growing(skills: &[Popular]) -> Vec<usize> {
         .enumerate()
         .filter_map(|(at, one)| two_and_two(&one.weeks).map(|(new, old)| (at, new, old)))
         .collect();
-    // Something added to both keeps a jump from 1 to 10 from being the best.
-    let growth = |new: f64, old: f64| (new + 1_000.0) / (old + 1_000.0);
+    // Added to both, so that a jump from 1 to 10 is not the best.
+    const ADDED: f64 = 5_000.0;
+    let growth = |new: f64, old: f64| (new + ADDED) / (old + ADDED);
     let sum = |pick: fn(&(usize, u64, u64)) -> u64| known.iter().map(|one| pick(one) as f64).sum();
     let usual = growth(sum(|one| one.1), sum(|one| one.2));
     let mut found: Vec<(usize, f64)> = known
@@ -623,7 +588,7 @@ mod tests {
             })
         }
 
-        fn search(&self, _: &str) -> Result<Vec<MarketSkill>> {
+        fn search(&self, _: &'static str) -> Result<Vec<MarketSkill>> {
             if self.search_down {
                 return Err(Error::new(Code::Network, "Could not reach skills.sh."));
             }
@@ -684,6 +649,6 @@ mod tests {
     #[test]
     fn one_repository_does_not_fill_the_list() {
         let many = (0..5).map(|n| skill("a/b", &format!("s{n}"), 1)).collect();
-        assert_eq!(few_of_each(many).len(), MAX_OF_ONE_SOURCE);
+        assert_eq!(first_of_each(many).len(), 1);
     }
 }
