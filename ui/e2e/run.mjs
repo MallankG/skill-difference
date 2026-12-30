@@ -360,6 +360,8 @@ await check("a wrong key asks to open the page again", async (page, start) => {
 }, { reads: true });
 
 await check("says when the program has stopped, and comes back", async (page) => {
+  // An answer from the start that comes in late would say that the program still runs.
+  await page.waitForLoadState("networkidle");
   await page.route("**/api/**", (route) => route.abort());
   await to(page, "usage");
   await page.getByRole("heading", { name: "Skill Difference has stopped" }).waitFor();
