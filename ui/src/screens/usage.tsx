@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { call, type ChartRow } from "../api.ts";
 import { day, number, weekOf, weeksBetween } from "../lib/format.ts";
+import { isBroken } from "../lib/filter.ts";
 import { niceMax } from "../lib/parse.ts";
 import { Button, Choice, Empty, Field, Group, Head, Loaded, Section, Select } from "../parts/basics.tsx";
 import { useWidth } from "../parts/virtual.tsx";
@@ -22,7 +23,10 @@ export function UsageScreen() {
   const nameOf = (key: string) => (by === "agent" ? agents.find((agent) => agent.id === key)?.name : null) ?? (key || t.usage.noProject);
   const linkOf = (key: string) => {
     if (by !== "skill") return null;
-    const skill = skills.find((item) => item.slug === key || item.name === key);
+    // Logs call the skill of a plugin `plugin:skill`.
+    const inPlugin = key.split(":")[1];
+    const skill = skills.find((item) => !isBroken(item) && (item.slug === key || item.name === key))
+      ?? skills.find((item) => inPlugin !== undefined && item.managed_by === "plugin" && item.name === inPlugin);
     return skill ? skillHref(skill.id) : null;
   };
   const refresh = () => change(async () => {
@@ -55,7 +59,7 @@ export function UsageScreen() {
         {(rows) => rows.length === 0 ? <Empty title={t.usage.noneTitle} text={t.usage.noneText}><Button onClick={refresh}>{t.usage.refresh}</Button></Empty> : (
           <>
             <Weeks rows={only === null ? rows : rows.filter((row) => row.key === only)} days={days} title={only === null ? t.usage.allRuns : nameOf(only)} />
-            <Totals rows={rows} nameOf={nameOf} linkOf={linkOf} only={only} onOnly={setOnly} by={by} />
+            <Totals known={skills.length > 0} rows={rows} nameOf={nameOf} linkOf={linkOf} only={only} onOnly={setOnly} by={by} />
           </>
         )}
       </Loaded>
@@ -149,6 +153,8 @@ function Weeks({ rows, days, title }: { rows: ChartRow[]; days: number; title: s
 
 
 function Totals(props: {
+  /** False until the skills are there. */
+  known: boolean;
   rows: ChartRow[];
   by: By;
   only: string | null;
@@ -174,7 +180,9 @@ function Totals(props: {
             const on = props.only === key;
             return (
               <tr key={key} className={on ? "on" : ""}>
-                <th scope="row">{link ? <a href={link}>{props.nameOf(key)}</a> : props.nameOf(key)}</th>
+                <th scope="row">{link ? <a href={link}>{props.nameOf(key)}</a> : props.nameOf(key)}
+                  {props.known && props.by === "skill" && !link && <span className="muted not-in-list">{t.usage.notInList}</span>}
+                </th>
                 <td><span className="total-bar"><i style={{ width: `${(runs / most) * 100}%` }} /><b>{number(runs)}</b></span></td>
                 <td><Button small kind="quiet" aria-pressed={on} onClick={() => props.onOnly(on ? null : key)}>{on ? t.usage.showAll : t.usage.showOnly}</Button></td>
               </tr>

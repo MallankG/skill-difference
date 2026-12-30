@@ -136,8 +136,15 @@ const ENDINGS: [&str; 8] = ["s", "es", "ed", "er", "ers", "ing", "ment", "js"];
 
 /// The words that say what the person needs, each one once.
 pub fn important(need: &str) -> Vec<String> {
+    let all = split(need);
+    // Someone who enters only "tools" does mean that word.
+    if let [only] = all.as_slice()
+        && only.chars().count() <= MAX_WORD
+    {
+        return vec![only.clone()];
+    }
     let mut words = Vec::new();
-    for word in split(need) {
+    for word in all {
         let is_filler = FILLERS.contains(&word.as_str());
         if !is_filler && word.chars().count() <= MAX_WORD && !words.contains(&word) {
             words.push(word);

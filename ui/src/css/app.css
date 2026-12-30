@@ -448,6 +448,16 @@
   .market strong { margin-right: 0.625rem; }
   .market > li > div > .muted { display: inline; }
   .market-installs { white-space: nowrap; }
+  .examples, .uses, .found-facts { @apply flex flex-wrap items-center gap-2; }
+  .examples { flex-basis: 100%; }
+  .uses { margin-bottom: 1rem; }
+  .found-facts { @apply mt-1 gap-x-3 gap-y-1 text-[0.8125rem]; }
+  .results-head { @apply mb-3 flex flex-wrap items-start justify-between gap-3; }
+  .clamp { @apply line-clamp-2; }
+  .not-in-list { @apply block text-xs font-normal; }
+  .broken-folder { flex: 1; min-width: 0; }
+  .broken-folder > summary { cursor: pointer; }
+  .broken-folder .count { margin-left: 0.5rem; }
   .looking { max-width: 40rem; }
   .preview { display: grid; grid-template-columns: minmax(0, 1fr) 20rem; gap: 1.5rem; align-items: start; }
   .preview-side { position: sticky; top: 1rem; }

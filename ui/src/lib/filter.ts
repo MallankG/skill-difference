@@ -2,7 +2,7 @@
 
 import type { SkillRow, Source } from "../api.ts";
 
-export type Status = "all" | "problems" | "unused" | "update" | "off" | "untagged" | "starred";
+export type Status = "all" | "broken" | "problems" | "unused" | "update" | "off" | "untagged" | "starred";
 export type SortKey = "name" | "last_used" | "runs" | "size" | "cost";
 export type Filters = {
   search: string;
@@ -41,10 +41,18 @@ export function hasUpdate(skill: SkillRow): boolean {
   return skill.update_status === "available";
 }
 
+/** A link to a folder that is gone. Nobody can use it, so it has a list of its own. */
+export function isBroken(skill: SkillRow): boolean {
+  return skill.problems.some((problem) => problem.kind === "broken_link");
+}
+
 export function matchesStatus(skill: SkillRow, status: Status, unused: ReadonlySet<string>): boolean {
+  if (isBroken(skill)) return status === "broken";
   switch (status) {
     case "all":
       return true;
+    case "broken":
+      return false;
     case "problems":
       return skill.problems.length > 0;
     case "unused":

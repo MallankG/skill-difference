@@ -82,7 +82,8 @@ await step("the list shows every skill", async () => {
   await page.waitForSelector(".row");
   const list = JSON.parse(await cli("list"));
   assert.ok(list.skills.length >= 45, `${list.skills.length} skills`);
-  await page.getByText(`${list.skills.length} skills`).first().waitFor();
+  const working = list.skills.filter((skill) => !skill.problems.some((problem) => problem.kind === "broken_link"));
+  await page.getByText(`${working.length} skills`).first().waitFor();
   await picture("list");
 });
 
@@ -214,7 +215,7 @@ await step("unused skills come from the logs", async () => {
   assert.equal(await page.getByLabel("Select pdf").count(), 0);
   await picture("unused");
   await go("cleanup/problems");
-  await page.getByText("The link is broken").first().waitFor();
+  await page.getByText("Broken links").first().waitFor();
   await picture("problems");
 });
 
@@ -298,6 +299,36 @@ await step("settings are kept, and an agent learns the command", async () => {
   assert.ok(text(".codex/skills/manage-skills/SKILL.md").includes("skill-difference"));
   await page.locator(".panel", { hasText: "Let an agent do it" }).scrollIntoViewIfNeeded();
   await picture("settings");
+});
+
+await step("a new skill, made on the page", async () => {
+  await go("skills");
+  await button("New skill").click();
+  await dialog.getByLabel("Name").fill("Tidy Notes");
+  await dialog.getByLabel("When should an agent use it?").fill("Use to tidy: meeting notes.");
+  await dialog.getByRole("button", { name: "Create skill" }).click();
+  await toast("Created tidy-notes");
+  assert.match(text(".skill-difference/library/tidy-notes/SKILL.md"), /tidy: meeting notes/);
+  assert.ok(!JSON.parse(await cli("list")).skills.find((skill) => skill.slug === "tidy-notes").problems.length);
+});
+
+await step("find: your own skills are there without a network", async () => {
+  await go("install");
+  await page.getByRole("textbox").first().fill("help me review my code");
+  await page.keyboard.press("Enter");
+  await page.getByRole("heading", { name: "You already have these" }).waitFor();
+  await page.locator(".lines", { hasText: "code-review" }).waitFor();
+  await page.locator("main .note").waitFor();
+  await picture("find");
+});
+
+await step("broken links go in one step, and come back", async () => {
+  await go("skills");
+  await button("Remove the link").click();
+  await toast("broken link");
+  assert.throws(() => isLink(".claude/skills/broken"));
+  await undo();
+  assert.ok(isLink(".claude/skills/broken"));
 });
 
 await step("every other screen opens", async () => {

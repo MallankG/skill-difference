@@ -23,7 +23,7 @@ pub use uses::Use;
 
 const MAX_NEED: usize = 500;
 const MAX_YOURS: usize = 5;
-const MAX_FOUND: usize = 12;
+const MAX_FOUND: usize = 30;
 /// How many good skills to show for each thing a project uses.
 const MAX_FOR_EACH: usize = 3;
 /// GitHub is asked about the first few repositories only.

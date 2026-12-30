@@ -36,6 +36,12 @@ test("each status", () => {
   assert.deepEqual(names({ status: "untagged" }), ["Café", "review-9", "review-10", "sentry"]);
   assert.deepEqual(names({ status: "unused" }, new Set(["lib:pdf"])), ["pdf"]);
 });
+test("broken links are only in their own list", () => {
+  const list = [...SKILLS, skill("gone", { problems: [{ kind: "broken_link" }] as SkillRow["problems"] })];
+  const of = (status: Filters["status"]) => filterSkills(list, { ...NO_FILTERS, status }, new Set(["lib:gone"])).map((item) => item.name);
+  assert.deepEqual(of("broken"), ["gone"]);
+  for (const status of ["all", "problems", "untagged", "unused"] as const) assert.ok(!of(status).includes("gone"), status);
+});
 test("filters combine", () => {
   assert.deepEqual(names({ tag: "documents" }), ["old", "pdf"]);
   assert.deepEqual(names({ tag: "documents", agent: "codex" }), ["pdf"]);

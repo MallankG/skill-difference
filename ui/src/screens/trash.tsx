@@ -2,9 +2,10 @@
 
 import { useEffect } from "react";
 import { call, type Parked } from "../api.ts";
+import { csv } from "../lib/csv.ts";
 import { ago, dateTime } from "../lib/format.ts";
 import { Button, Empty, Head, Loaded, Path, Tabs } from "../parts/basics.tsx";
-import { ask, change, useLoad, useStore } from "../store.ts";
+import { ask, change, sayError, useLoad, useStore } from "../store.ts";
 import { t } from "../text/index.ts";
 import { useReloadAfterUndo } from "./cleanup.tsx";
 
@@ -88,6 +89,8 @@ function Activity() {
   return (
     <Loaded data={data} error={error} retry={reload}>
       {(rows) => rows.length === 0 ? <Empty title={t.trash.noActivity} /> : (
+        <>
+        <p className="mb-3"><Button icon="install" onClick={saveActivity}>{t.trash.save}</Button></p>
         <ul className="lines framed activity">
           {rows.map((row, index) => (
             <li key={index}>
@@ -96,7 +99,25 @@ function Activity() {
             </li>
           ))}
         </ul>
+        </>
       )}
     </Loaded>
   );
+}
+
+/** Saves all of it, not only what the page shows. */
+async function saveActivity() {
+  try {
+    const rows = await call("activity.list", { limit: 100_000 });
+    const text = csv([["at", "action", "detail"], ...rows.map((row) => [row.at, row.action, row.detail])]);
+    // The mark at the start tells Excel that this is Unicode.
+    const address = URL.createObjectURL(new Blob(["\ufeff", text], { type: "text/csv" }));
+    const link = document.createElement("a");
+    link.href = address;
+    link.download = `skill-difference-activity-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(address), 10_000);
+  } catch (error) {
+    sayError(error);
+  }
 }

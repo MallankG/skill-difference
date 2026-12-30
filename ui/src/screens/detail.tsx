@@ -165,8 +165,8 @@ function Problems({ skill }: { skill: SkillRow }) {
   return (
     <Note tone="warning">
       <ul className="plain">
-        {skill.problems.map((problem) => (
-          <li key={problem.kind}>
+        {skill.problems.map((problem, index) => (
+          <li key={index}>
             <strong>{known[problem.kind]?.title ?? problem.kind.replaceAll("_", " ")}</strong> {known[problem.kind]?.fix}
             {problem.detail && <code className="problem-detail">{problem.detail}</code>}
           </li>

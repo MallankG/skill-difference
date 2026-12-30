@@ -8,6 +8,7 @@ import { sourceKey } from "../lib/filter.ts";
 import { bytes, compact, list } from "../lib/format.ts";
 import { AgentPicker, usePicked } from "../parts/agent-picker.tsx";
 import { Button, Check, Choice, Empty, Findings, Head, Loaded, Loading, Note, Section } from "../parts/basics.tsx";
+import { FoundSkills } from "../parts/found.tsx";
 import { Icon } from "../parts/icons.tsx";
 import { go } from "../router.ts";
 import { ask, change, messageOf, sayError, useLoad, useStore } from "../store.ts";
@@ -17,7 +18,10 @@ import { Input } from "../ui/input.tsx";
 
 type Board = "hot" | "trending" | "all";
 
-export function InstallScreen() {
+const EXAMPLES = { test: "test a web app", review: "code review", slides: "make slides", notes: "release notes" };
+
+/** `project` asks for ideas for that project instead of a search. */
+export function InstallScreen({ project }: { project?: string | undefined }) {
   const [text, setText] = useState("");
   const [preview, setPreview] = useState<Preview | null>(null);
   const [looking, setLooking] = useState<string | null>(null);
@@ -58,7 +62,10 @@ export function InstallScreen() {
   /** Takes the text from the field itself, which may be newer than the last drawing. */
   const submit = (entered: string) => {
     const kind = detect(entered);
-    if (kind === "empty" || kind === "search") setQuery(entered.trim());
+    if (kind === "empty" || kind === "search") {
+      setQuery(entered.trim());
+      if (project) go("install");
+    }
     else void look(entered.trim());
   };
   const back = () => {
@@ -97,6 +104,18 @@ export function InstallScreen() {
           {kind === "search" || kind === "empty" ? t.common.search : t.install.look}
         </Button>
         <p className="hint" id="install-hint">{t.install.hints[kind]}</p>
+        {kind === "empty" && !project && (
+          <p className="examples">
+            <span className="muted">{t.find.examples}</span>
+            {(Object.keys(EXAMPLES) as (keyof typeof EXAMPLES)[]).map((key) => (
+              <Button key={key} small onClick={() => {
+                // skills.sh knows English words best.
+                setText(EXAMPLES[key]);
+                submit(EXAMPLES[key]);
+              }}>{t.find.example[key]}</Button>
+            ))}
+          </p>
+        )}
       </form>
       {error && <Note tone="danger"><strong>{t.install.failed}</strong> {error}</Note>}
       {looking !== null ? (
@@ -107,11 +126,13 @@ export function InstallScreen() {
         </div>
       ) : (
         <>
-          <NewInRepos onLook={look} />
-          <Market query={query} onClear={() => {
-            setQuery("");
-            setText("");
-          }} onLook={look} />
+          {!query && !project && <NewInRepos onLook={look} />}
+          {project ? <IdeasFor id={project} onLook={look} /> : query ? (
+            <Results query={query} onLook={look} onClear={() => {
+              setQuery("");
+              setText("");
+            }} />
+          ) : <Market onLook={look} />}
         </>
       )}
     </div>
@@ -153,18 +174,65 @@ function shortUrl(url: string): string {
   return sourceKey({ kind: "git", url, reference: null, subpath: null, revision: null });
 }
 
-function Market({ query, onLook, onClear }: { query: string; onLook: (from: string) => Promise<void>; onClear: () => void }) {
+function Results({ query, onLook, onClear }: { query: string; onLook: (from: string) => Promise<void>; onClear: () => void }) {
+  const { data, error, loading, reload } = useLoad(() => call("market.find", { need: query }), [query]);
+  return (
+    <>
+      <div className="results-head">
+        <h2>{t.install.resultsFor(query)}</h2>
+        <Button small onClick={onClear}>{t.install.clearSearch}</Button>
+      </div>
+      {loading ? <Loading /> : (
+        <Loaded data={data} error={error} retry={reload}>
+          {(found) => <FoundSkills found={found} onLook={onLook} />}
+        </Loaded>
+      )}
+    </>
+  );
+}
+
+/** Skills that fit what a project is made with. */
+function IdeasFor({ id, onLook }: { id: string; onLook: (from: string) => Promise<void> }) {
+  const name = useStore((state) => state.projects?.find((project) => project.id === id)?.name) ?? "";
+  const { data, error, loading, reload } = useLoad(() => call("projects.ideas", { id }), [id]);
+  const back = <Button small onClick={() => go("install")}>{t.find.back}</Button>;
+  return (
+    <>
+      <div className="results-head">
+        <div>
+          <h2>{t.find.ideasTitle(name)}</h2>
+          <p className="muted">{t.find.ideasAbout}</p>
+        </div>
+        {back}
+      </div>
+      {loading ? <Loading /> : (
+        <Loaded data={data} error={error} retry={reload}>
+          {(ideas) => ideas.uses.length === 0 ? <Empty title={t.find.usesNone} text={t.find.usesNoneText}>{back}</Empty> : (
+            <>
+              <p className="uses">
+                <span className="muted">{t.find.uses}</span>
+                {ideas.uses.map((one) => <Badge key={one.name} variant="secondary" title={one.file}>{one.name}</Badge>)}
+              </p>
+              <FoundSkills found={ideas} onLook={onLook} />
+            </>
+          )}
+        </Loaded>
+      )}
+    </>
+  );
+}
+
+function Market({ onLook }: { onLook: (from: string) => Promise<void> }) {
   const [board, setBoard] = useState<Board>("hot");
-  const { data, error, loading, reload } = useLoad<MarketSkill[]>(
-    () => (query ? call("market.search", { query }) : call("market.board", { board })), [query, board]);
+  const { data, error, loading, reload } = useLoad<MarketSkill[]>(() => call("market.board", { board }), [board]);
   return (
     <Section
       flush={!loading && error === null && data !== null && data.length > 0}
-      title={query ? t.install.resultsFor(query) : "skills.sh"}
-      actions={query ? <Button small onClick={onClear}>{t.install.clearSearch}</Button> : (
-          <Choice label={t.install.board} value={board} onChange={(value) => setBoard(value as Board)}
-            options={(["hot", "trending", "all"] as const).map((value) => ({ value, label: t.install.boards[value] }))} />
-        )}
+      title="skills.sh"
+      actions={(
+        <Choice label={t.install.board} value={board} onChange={(value) => setBoard(value as Board)}
+          options={(["hot", "trending", "all"] as const).map((value) => ({ value, label: t.install.boards[value] }))} />
+      )}
     >
       {loading ? <Loading /> : (
         <Loaded data={data} error={error} retry={reload}>

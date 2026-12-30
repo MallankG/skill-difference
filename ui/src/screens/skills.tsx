@@ -1,10 +1,10 @@
 // The first screen: every skill, who has it, and quick ways to act on many.
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
-import { checkUpdates, deleteSkills, deploy, exportSkills, label, switchOff, updateSkills } from "../actions.ts";
+import { checkUpdates, deleteSkills, deploy, exportSkills, label, removeBrokenLinks, switchOff, updateSkills } from "../actions.ts";
 import type { AgentRow, SkillRow } from "../api.ts";
 import {
-  countBy, filterSkills, FROM_HERE, FROM_PLUGIN, groupKey, hasUpdate, matchesStatus, NO_FILTERS, rangeIds, toItems,
+  countBy, filterSkills, FROM_HERE, FROM_PLUGIN, groupKey, hasUpdate, isBroken, matchesStatus, NO_FILTERS, rangeIds, toItems,
   type Filters, type ListItem, type SortKey, type Status,
 } from "../lib/filter.ts";
 import { ago, bytes, compact, number } from "../lib/format.ts";
@@ -15,6 +15,7 @@ import { Dialog } from "../parts/dialog.tsx";
 import { Icon } from "../parts/icons.tsx";
 import { Legend, MarkHeads, Marks, useCodes } from "../parts/marks.tsx";
 import { Menu } from "../parts/menu.tsx";
+import { NewSkill } from "../parts/new-skill.tsx";
 import { useWidth, VirtualList } from "../parts/virtual.tsx";
 import { go, href } from "../router.ts";
 import { getState, reload, reloadAll, setState, useStore } from "../store.ts";
@@ -25,7 +26,7 @@ import { Input, Kbd } from "../ui/input.tsx";
 import { TABS_LIST, TABS_TRIGGER } from "../ui/tabs.ts";
 import { Detail } from "./detail.tsx";
 
-const STATUSES: Status[] = ["all", "problems", "update", "unused", "off", "untagged", "starred"];
+const STATUSES: Status[] = ["all", "problems", "broken", "update", "unused", "off", "untagged", "starred"];
 
 function setFilters(change: Partial<Filters>) {
   setState({ filters: { ...getState().filters, ...change } });
@@ -70,6 +71,7 @@ function List({ skills, open }: { skills: SkillRow[]; open: string | undefined }
   const unreadable = useStore((state) => state.unreadable);
   const error = useStore((state) => state.error);
   const codes = useCodes();
+  const [creating, setCreating] = useState(false);
   const [showFilters, setShowFilters] = useState(false);
   const [tableRef, width] = useWidth<HTMLDivElement>();
 
@@ -77,6 +79,7 @@ function List({ skills, open }: { skills: SkillRow[]; open: string | undefined }
   const items = useMemo(() => toItems(found, filters.group), [found, filters.group]);
   const ids = useMemo(() => items.flatMap((item) => (item.kind === "skill" ? [item.skill.id] : [])), [items]);
 
+  const broken = useMemo(() => skills.filter(isBroken).length, [skills]);
   const updates = skills.filter(hasUpdate);
   const extra = [filters.agent, filters.tag, filters.source, filters.managed].filter(Boolean).length;
 
@@ -89,8 +92,10 @@ function List({ skills, open }: { skills: SkillRow[]; open: string | undefined }
           </Button>
         )}
         <Button icon="refresh" title={t.updates.check} onClick={() => checkUpdates()}>{t.updates.check}</Button>
-        <Button kind="main" icon="plus" onClick={() => go("install")}>{t.nav.install}</Button>
+        <Button icon="plus" onClick={() => setCreating(true)}>{t.create.title}</Button>
+        <Button kind="main" icon="install" onClick={() => go("install")}>{t.nav.install}</Button>
       </Head>
+      {creating && <NewSkill onClose={() => setCreating(false)} />}
       {error && <Note tone="danger">{error} <Button small onClick={() => reload("skills")}>{t.common.tryAgain}</Button></Note>}
       {unreadable.length > 0 && (
         <details className="aside">
@@ -99,6 +104,16 @@ function List({ skills, open }: { skills: SkillRow[]; open: string | undefined }
               {unreadable.map((folder) => <li key={folder.path}><Path path={folder.path} /> {folder.reason}</li>)}
             </ul>
           </details>
+      )}
+
+      {broken > 0 && (
+        <Note tone="warning">
+          <p>{t.skills.brokenNote(broken)}</p>
+          <p className="note-actions">
+            {filters.status !== "broken" && <Button small onClick={() => setState({ filters: { ...NO_FILTERS, status: "broken" } })}>{t.skills.brokenShow}</Button>}
+            <Button small icon="trash" onClick={removeBrokenLinks}>{t.skills.brokenRemove(broken)}</Button>
+          </p>
+        </Note>
       )}
 
       <div className="toolbar" data-sticky>

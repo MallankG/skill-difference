@@ -71,6 +71,23 @@ export type Finding = {
 };
 export type FileChange = { path: string; kind: "added" | "removed" | "changed"; diff: string | null };
 export type MarketSkill = { id: string; name: string; source: string; installs: number; from: string };
+export type Yours = {
+  id: string;
+  name: string;
+  description: string | null;
+  agents: string[];
+  is_off: boolean;
+  matched: string[];
+};
+export type Candidate = MarketSkill & {
+  page: string;
+  matched: string[];
+  is_known: boolean;
+  installed_id: string | null;
+  repo: { stars: number; archived: boolean; pushed_at: string | null } | null;
+};
+export type Found = { words: string[]; yours: Yours[]; skills: Candidate[]; error: string | null };
+export type Ideas = Found & { uses: { name: string; search: string; file: string }[] };
 export type PreviewSkill = {
   subpath: string;
   name: string;
@@ -140,7 +157,9 @@ export type BackupStatus = {
   pending: number | boolean | null;
   error: string | null;
   conflicts: { slug: string }[];
+  held: Skipped[];
 };
+export type Skipped = { slug: string; reason: string; secret: boolean };
 export type Settings = {
   theme: string;
   text_size: string | number;
@@ -171,6 +190,7 @@ export type Api = {
   }];
   "skills.get": [{ id: string }, SkillDetail];
   "skills.read_file": [{ id: string; path: string }, { text: string | null; reason?: "binary" | "too_large" }];
+  "skills.create": [{ name: string; description: string; targets?: Target[] }, { slug: string }];
   "skills.edit": [
     { id: string; path: string; text: string; expected_hash: string | null },
     { content_hash: string; kept_copies: string[] },
@@ -178,6 +198,7 @@ export type Api = {
   "skills.deploy": [{ ids: string[]; targets: Target[]; mode?: Mode }, Empty];
   "skills.undeploy": [{ ids: string[]; targets: Target[]; confirm?: Confirm }, { undo_ids: string[] }];
   "skills.delete": [{ ids: string[]; confirm?: Confirm }, { undo_id: string }];
+  "skills.remove_broken_links": [Empty, { undo_id: string; count: number }];
   "skills.switch_off": [{ id: string; confirm?: Confirm }, { undo_id: string }];
   "skills.switch_on": [{ id: string }, Empty];
   "skills.adopt": [{ ids: string[] }, { slugs: string[] }];
@@ -200,6 +221,7 @@ export type Api = {
   ];
   "install.cancel": [{ preview_id: string }, Empty];
   "market.search": [{ query: string }, MarketSkill[]];
+  "market.find": [{ need: string }, Found];
   "market.board": [{ board: "hot" | "trending" | "all" }, MarketSkill[]];
   "updates.check": [{ ids?: string[] }, { slug: string; status: string; detail: string | null }[]];
   "updates.preview": [{ id: string }, { changes: FileChange[]; loses: string[]; findings: Finding[] }];
@@ -224,6 +246,7 @@ export type Api = {
   "projects.list": [Empty, Project[]];
   "projects.add": [{ path: string; kind?: "project" | "linked"; name?: string }, { id: string }];
   "projects.find": [{ folder: string }, { paths: string[] }];
+  "projects.ideas": [{ id: string }, Ideas];
   "projects.remove": [{ id: string }, Empty];
   "projects.order": [{ ids: string[] }, Empty];
   "projects.pull": [{ id: string; path: string; confirm?: Confirm }, Empty];
@@ -252,8 +275,9 @@ export type Api = {
   "backup.disconnect": [Empty, Empty];
   "backup.run": [
     Empty,
-    { pushed: string[]; pulled: string[]; conflicts: string[]; skipped: { slug: string; reason: string }[] },
+    { pushed: string[]; pulled: string[]; conflicts: string[]; skipped: Skipped[] },
   ];
+  "backup.allow": [{ slug: string }, Empty];
   "backup.resolve": [{ slug: string; keep: "mine" | "theirs" | "both" }, Empty];
   "backup.history": [Empty, { id: string; at: string; device: string; message: string }[]];
   "backup.restore": [{ id: string }, Empty];

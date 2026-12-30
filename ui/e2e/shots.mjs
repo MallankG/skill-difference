@@ -20,6 +20,8 @@ const SCREENS = {
   problems: "cleanup/problems",
   cost: "cleanup/cost",
   install: "install",
+  find: "install",
+  ideas: "install/ideas/p1",
   agents: "agents",
   agent: "agents/claude-code",
   presets: "presets",
@@ -42,6 +44,11 @@ for (const [sizeName, size] of Object.entries(SIZES)) {
       if (only && !only.includes(name)) continue;
       await page.evaluate((to) => (location.hash = `#/${to}`), hash);
       await page.waitForTimeout(500);
+      if (name === "find") {
+        await page.getByRole("textbox").first().fill("postgres best practices");
+        await page.keyboard.press("Enter");
+        await page.waitForTimeout(800);
+      }
       if (name === "duplicates") await page.locator(".group-head").first().click().then(() => page.waitForTimeout(400));
       await page.screenshot({ path: join(out, `${name}-${sizeName}-${colorScheme}.png`) });
       const wide = await page.evaluate(() => [...document.querySelectorAll("main, main .scroll, body")].filter((element) => element.scrollWidth > element.clientWidth + 1).length);

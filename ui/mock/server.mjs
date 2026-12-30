@@ -54,7 +54,7 @@ let projects = [
   { id: "p4", name: "dotfiles", path: `${HOME}/dotfiles/skills`, kind: "linked", exists: true, skills: [] },
 ];
 let servers = structuredClone(mcp);
-let backup = { connected: true, url: "git@github.com:sam/skills-backup.git", branch: "main", device: "Sam’s laptop", auto: true, last_at: ago(0.3), pending: 2, error: null, conflicts: [{ slug: "house-style" }] };
+let backup = { connected: true, url: "git@github.com:sam/skills-backup.git", branch: "main", device: "Sam’s laptop", auto: true, last_at: ago(0.3), pending: 2, error: null, conflicts: [{ slug: "house-style" }], held: [{ slug: "release-notes", reason: "Something looks like a password: SKILL.md:9, GitHub token", secret: true }] };
 let history = [
   { id: "h3", at: ago(0.3), device: "Sam’s laptop", message: "3 skills changed" },
   { id: "h2", at: ago(4), device: "Studio desktop", message: "Added postgres-best-practices" },
@@ -80,6 +80,24 @@ function find(id) {
   const skill = skills.find((item) => item.id === id);
   if (!skill) throw new Failure("not_found", "This skill is no longer here.");
   return skill;
+}
+
+const isBroken = (skill) => skill.problems.some((problem) => problem.kind === "broken_link");
+
+/** Your own skills first, then the ones of skills.sh. */
+function findFor(words) {
+  const fits = (text) => words.filter((word) => text.toLowerCase().includes(word));
+  const yours = skills.filter((skill) => !isBroken(skill)).map(row)
+    .map((skill) => ({ id: skill.id, name: skill.name, description: skill.description, agents: skill.agents, is_off: skill.off_id !== null, matched: fits(`${skill.name} ${skill.description}`) }))
+    .filter((skill) => skill.matched.length > 0).slice(0, 5);
+  if (words.includes("offline")) return { words, yours, skills: [], error: "skills.sh could not be reached. Check your connection and try again." };
+  const found = market.map((skill, at) => ({
+    ...skill, page: `https://skills.sh/${skill.id}`, matched: fits(`${skill.name} ${skill.source}`),
+    is_known: /^(vercel-labs|anthropics|supabase)\//.test(skill.source),
+    installed_id: skills.find((item) => item.slug === skill.name && item.source?.url === `https://github.com/${skill.source}`)?.id ?? null,
+    repo: at > 9 ? { stars: 12, archived: at === 10, pushed_at: ago(600) } : { stars: 31_000 - at * 2_900, archived: false, pushed_at: ago(at) },
+  })).filter((skill) => skill.matched.length > 0);
+  return { words, yours, skills: found, error: null };
 }
 
 function changeable(id) {
@@ -274,6 +292,29 @@ const api = {
     if (!Object.hasOwn(contents, path)) throw new Failure("not_found", `${path} is not in this skill.`);
     return contents[path] === null ? { text: null, reason: "binary" } : { text: contents[path] };
   },
+  "skills.create": ({ name, description, targets = [] }) => {
+    need(name, "Enter a name.");
+    need(description, "Say when an agent should use it.");
+    const slug = name.trim().toLowerCase().replace(/\s+/g, "-");
+    if (skills.some((skill) => skill.slug === slug)) throw new Failure("conflict", `There is already a skill called ${slug}.`);
+    const [skill] = makeSkills(1);
+    Object.assign(skill, {
+      id: `lib:${slug}`, slug, name: slug, description, path: `${settings.library_path}/${slug}`, locations: [], tags: [], note: "", starred: false, managed_by: "library",
+      source: null, update_status: "unknown", versions: [], edited: [], problems: [], usage: { runs: 0, runs_30d: 0, last_at: null, quality: "exact" },
+      contents: { "SKILL.md": `---\nname: ${slug}\ndescription: ${description}\n---\n\n# ${slug}\n\n1. \n` },
+    });
+    skills.push(skill);
+    deploy(skill, targets);
+    log("create", slug);
+    return { slug };
+  },
+  "skills.remove_broken_links": () => {
+    const list = skills.filter(isBroken);
+    skills = skills.filter((skill) => !isBroken(skill));
+    const label = `${list.length} broken links`;
+    log("delete", label);
+    return { count: list.length, undo_id: park(label, list.map((skill) => ({ original: skill.path, link_target: "/gone" })), () => skills.push(...list)) };
+  },
   "skills.edit": ({ id, path, text, expected_hash }) => {
     const skill = changeable(id);
     if (expected_hash !== hash(skill.contents)) throw new Failure("conflict", "The skill changed on disk.", [skill.path]);
@@ -400,10 +441,10 @@ const api = {
     return { slugs };
   },
   "install.cancel": ({ preview_id }) => (previews.delete(preview_id), {}),
-  "market.search": async ({ query }) => {
+  "market.find": async ({ need: text }) => {
+    need(text, "Say what you need.");
     await new Promise((done) => setTimeout(done, 250));
-    if (query === "offline") throw new Failure("network", "skills.sh could not be reached. Check your connection and try again.");
-    return market.filter((skill) => `${skill.name} ${skill.source}`.includes(query.toLowerCase()));
+    return findFor(text.toLowerCase().split(/\W+/).filter((word) => word.length > 2));
   },
   "market.board": ({ board }) => (board === "all" ? market : board === "hot" ? market.slice(3).concat(market.slice(0, 3)) : [...market].reverse()),
   "updates.check": ({ ids }) => skills.filter((skill) => skill.slug && skill.source?.url && (!ids || ids.includes(skill.id)))
@@ -500,6 +541,13 @@ const api = {
     return { id: project.id };
   },
   "projects.find": ({ folder }) => ({ paths: [`${HOME}/code/mobile`, `${HOME}/code/storefront`, `${HOME}/code/infra`].map((path) => (folder === "~/empty" ? null : path)).filter(Boolean) }),
+  "projects.ideas": ({ id }) => {
+    const project = projects.find((item) => item.id === id);
+    if (!project) throw new Failure("not_found", "This project is no longer in the list.");
+    if (project.name !== "storefront") return { uses: [], words: [], yours: [], skills: [], error: null };
+    const uses = [["React", "react", "package.json"], ["PostgreSQL", "postgres", "package.json"], ["Playwright", "testing", "package.json"]].map(([name, search, file]) => ({ name, search, file }));
+    return { uses, ...findFor(uses.map((one) => one.search)) };
+  },
   "projects.remove": ({ id }) => ((projects = projects.filter((project) => project.id !== id)), {}),
   "projects.order": ({ ids }) => ((projects = reorder(projects, ids)), {}),
   "projects.pull": (body) => copyProject(body, "library"),
@@ -571,6 +619,7 @@ const api = {
     return { pushed: ["house-style"], pulled: [], conflicts: backup.conflicts.map((item) => item.slug), skipped: [] };
   },
   "backup.resolve": ({ slug }) => ((backup = { ...backup, conflicts: backup.conflicts.filter((item) => item.slug !== slug) }), {}),
+  "backup.allow": ({ slug }) => ((backup = { ...backup, held: backup.held.filter((item) => item.slug !== slug) }), {}),
   "backup.history": () => history,
   "backup.restore": () => ({}),
   "settings.get": () => settings,
@@ -582,7 +631,7 @@ const api = {
   "service.status": () => service,
   "service.set": ({ on }) => (service = { ...service, on }),
   "activity.list": ({ limit = 100 }) => activity.slice(0, limit),
-  "app.info": () => ({ version: "0.2.0", data_folder: `${HOME}/.skill-difference`, platform: "macos", latest_version: "0.3.0" }),
+  "app.info": () => ({ version: "0.3.0", data_folder: `${HOME}/.skill-difference`, platform: "macos", latest_version: "0.4.0" }),
 };
 
 function copyProject({ id, path, confirm }, to) {

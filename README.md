@@ -83,16 +83,20 @@ This starts a small server that only your computer can reach, and opens the page
 
 1. **Look around.** All skills are in the list. Nothing was moved or changed.
 2. **Open "Clean up"** to see skills that are unused, doubled or broken.
-3. **Install a skill:** give it a GitHub address, a folder or a `.zip` file. Read what is inside, choose the agents, and confirm.
+3. **Find a skill:** open "Install" and say what you need, such as "test my React app".
+4. **Install a skill:** give it a GitHub address, a folder or a `.zip` file. Read what is inside, choose the agents, and confirm.
 
 ## What it does
 
 - **One list of all skills,** with a mark for each agent: linked, own copy, different version, from a plugin, or switched off.
 - **Install once, use everywhere.** The original is in your library and the agents get a link to it. Where links do not work, they get a copy.
+- **Find a skill by need.** Say what you want to do. The skills you already have come first, then the ones of [skills.sh](https://skills.sh) with facts that help you choose: installs, stars, who publishes it, and whether somebody still looks after it. A project can also get ideas that fit what it is made with.
+- **Write your own** from a short template.
 - **Updates you can read.** See each changed line first. An update that would replace your own edits asks before it does.
 - **Usage counts.** They are exact for Claude Code and OpenCode, and an estimate for Codex and Pi. Other agents keep no log that we can read.
-- **Clean up** unused and doubled skills, and see about how much of the agent's memory each skill takes.
+- **Clean up** unused and doubled skills and broken links, and see about how much of the agent's memory each skill takes.
 - **A safety check** before each install shows scripts and risky commands. It looks for known patterns, so it is a help and [not a guarantee](docs/SECURITY.md#the-safety-check-is-not-a-guarantee).
+- **A check for passwords** in your skills. A skill with one is not backed up until you say so.
 - **Presets, tags, notes and projects** to keep order.
 - **MCP servers** of 13 agents on the same page. MCP is a way to give an agent more tools.
 - **Backup** to your own private Git repository, also to share your library between computers.
@@ -111,7 +115,8 @@ The folders come from [Skills Manager](https://github.com/xingkongliang/skills-m
 - The page can only be opened on your computer, and only with a key that is new at each start.
 - To count uses, the program reads the logs of your agents. It saves the skill's name, the project folder, the day and the count. It never saves text from a conversation.
 - Keys in MCP settings are shown as `••••`.
-- The network is used to search skills.sh, and to talk to the Git repositories you install from or back up to. The background job does this on a schedule, but only after you switch it on.
+- A search sends its important words to skills.sh. Ideas for a project send the names of the tools it uses, never your files. For the best results, GitHub is asked for stars and the last change.
+- The network is also used to talk to the Git repositories you install from or back up to. The background job does this on a schedule, but only after you switch it on.
 - Once a day the program asks GitHub whether there is a newer version. It never installs one by itself. Set "Check for updates" to "Never" in Settings to stop this.
 
 [The security model](docs/SECURITY.md) has the details, and also says what is not protected.
@@ -132,8 +137,11 @@ Everything important also works in the terminal. Add `--json` to use the answer 
 
 ```sh
 skill-difference list              # all skills, and who has them
+skill-difference find "test my React app"
 skill-difference install owner/repo
+skill-difference new my-skill -d "Use when ..."
 skill-difference unused
+skill-difference clean-links       # remove links that lead nowhere
 skill-difference --help            # all commands
 skill-difference install --help    # one command
 ```

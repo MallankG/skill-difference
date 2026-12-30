@@ -158,3 +158,9 @@ fn ideas_follow_what_the_project_is_made_with() {
     let error = ideas_with(&app, &Pretend::default(), "nope").unwrap_err();
     assert_eq!(error.code, Code::NotFound);
 }
+
+#[test]
+fn one_word_alone_is_always_searched() {
+    assert_eq!(super::words::important("Tools"), ["tools"]);
+    assert!(super::words::important("help me").is_empty());
+}

@@ -35,6 +35,14 @@ export async function deleteSkills(ids: string[]): Promise<boolean> {
   }, ["skills", "unused"]);
 }
 
+/** Every link to a folder that is gone, in one step. */
+export async function removeBrokenLinks(): Promise<boolean> {
+  return change(async () => {
+    const { undo_id, count } = await call("skills.remove_broken_links", {});
+    return { text: t.skills.brokenRemoved(count), undo: [undo_id] };
+  }, ["skills", "agents", "unused"]);
+}
+
 export async function switchOff(ids: string[]): Promise<boolean> {
   const allowed = changeable(ids).filter((id) => skillOf(id)?.off_id === null);
   if (allowed.length === 0) return false;

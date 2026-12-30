@@ -2,10 +2,10 @@
 
 import { useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
-import { adopt, canChange, deleteSkills, switchOff } from "../actions.ts";
+import { adopt, canChange, deleteSkills, removeBrokenLinks, switchOff } from "../actions.ts";
 import { call, type DuplicateGroup, type SkillDetail, type SkillRow, type Target } from "../api.ts";
 import { diffLines, foldSame } from "../lib/diff.ts";
-import { compareSkills } from "../lib/filter.ts";
+import { compareSkills, isBroken } from "../lib/filter.ts";
 import { ago, bytes, day, list, number } from "../lib/format.ts";
 import { Badges, problemText, skillHref } from "./skills.tsx";
 import { Button, Check, Empty, Field, Head, Loaded, Loading, Note, Path, Section, Select, Tabs } from "../parts/basics.tsx";
@@ -148,7 +148,7 @@ function Unused(props: { ids: string[]; unknown_ids: string[]; tracked_since: st
         ? <Empty title={t.cleanup.noUnusedTitle} text={none} />
         : <TidyList rows={sorted} valueLabel={t.skills.lastUsed} value={(skill) => ago(skill.usage.last_at) || t.usage.never} />}
       {unknown.length > 0 && (
-        <details className="unknown">
+        <details className="unknown" open={sorted.length === 0 && unknown.length <= 60}>
           <summary>{t.cleanup.unknown(unknown.length)}</summary>
           <p className="muted">{t.cleanup.unknownText}</p>
           <ul className="chips">{unknown.map((skill) => <li key={skill.id}><a href={skillHref(skill.id)}>{skill.name}</a></li>)}</ul>
@@ -161,9 +161,10 @@ function Unused(props: { ids: string[]; unknown_ids: string[]; tracked_since: st
 function ProblemList({ skills }: { skills: SkillRow[] }) {
   const known = t.problems as Record<string, { title: string; fix: string }>;
   if (skills.length === 0) return <Empty title={t.cleanup.noProblemsTitle} text={t.cleanup.noProblemsText} />;
-  const kinds = [...new Set(skills.flatMap((skill) => skill.problems.map((problem) => problem.kind)))];
+  const kinds = [...new Set(skills.flatMap((skill) => skill.problems.map((problem) => problem.kind)))].filter((kind) => kind !== "broken_link");
   return (
     <>
+      <BrokenLinks links={skills.filter(isBroken)} />
       {kinds.map((kind) => {
         const rows = skills.filter((skill) => skill.problems.some((problem) => problem.kind === kind));
         return (
@@ -185,10 +186,8 @@ function ProblemList({ skills }: { skills: SkillRow[] }) {
                   </div>
                   {canChange(skill) && (
                     <span className="line-actions">
-                      {kind !== "broken_link" && <a className={buttonVariants({ variant: "outline", size: "sm" })} href={href("skills", skill.id, "files", "SKILL.md")}>{t.cleanup.openFile}</a>}
-                      <Button small onClick={() => deleteSkills([skill.id])}>
-                        {kind === "broken_link" ? t.cleanup.removeLink : t.common.delete}
-                      </Button>
+                      <a className={buttonVariants({ variant: "outline", size: "sm" })} href={href("skills", skill.id, "files", "SKILL.md")}>{t.cleanup.openFile}</a>
+                      <Button small onClick={() => deleteSkills([skill.id])}>{t.common.delete}</Button>
                     </span>
                   )}
                 </li>
@@ -201,11 +200,44 @@ function ProblemList({ skills }: { skills: SkillRow[] }) {
   );
 }
 
+/** One line for each folder: a tool that is gone can leave hundreds of links. */
+function BrokenLinks({ links }: { links: SkillRow[] }) {
+  const folders = useMemo(() => {
+    const found = new Map<string, SkillRow[]>();
+    for (const link of links) {
+      const folder = link.path.replace(/[/\\][^/\\]*$/, "");
+      found.set(folder, [...(found.get(folder) ?? []), link]);
+    }
+    return [...found].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]));
+  }, [links]);
+  if (links.length === 0) return null;
+  return (
+    <Section
+      flush
+      title={<>{t.filter.statuses.broken} <span className="count">{links.length}</span></>}
+      about={t.problems.broken_link.fix}
+      actions={<Button small icon="trash" onClick={removeBrokenLinks}>{t.skills.brokenRemove(links.length)}</Button>}
+    >
+      <ul className="lines">
+        {folders.map(([folder, inside]) => (
+          <li key={folder}>
+            <details className="broken-folder">
+              <summary><Path path={folder} /> <span className="count">{inside.length}</span></summary>
+              <ul className="chips">{inside.map((link) => <li key={link.id}><a href={skillHref(link.id)}>{link.name}</a></li>)}</ul>
+            </details>
+            <Button small onClick={() => deleteSkills(inside.map((link) => link.id))}>{t.skills.brokenRemove(inside.length)}</Button>
+          </li>
+        ))}
+      </ul>
+    </Section>
+  );
+}
+
 function Cost({ skills }: { skills: SkillRow[] }) {
   const agents = useStore((state) => state.shown);
   const [agent, setAgent] = useState("");
   const rows = useMemo(() => skills
-    .filter((skill) => !skill.off_id && (agent ? skill.agents.includes(agent) : skill.agents.length > 0))
+    .filter((skill) => !skill.off_id && !isBroken(skill) && (agent ? skill.agents.includes(agent) : skill.agents.length > 0))
     .sort(compareSkills("cost")), [skills, agent]);
   const total = rows.reduce((sum, skill) => sum + skill.cost.always, 0);
   const most = rows[0]?.cost.always || 1;

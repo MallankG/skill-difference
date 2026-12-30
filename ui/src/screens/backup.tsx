@@ -68,6 +68,13 @@ function Connected({ status, onChange }: { status: BackupStatus; onChange: () =>
     }, ["skills"]);
     await onChange();
   };
+  const allow = async (slug: string) => {
+    await change(async () => {
+      await call("backup.allow", { slug });
+      return { text: t.backup.allowed(slug) };
+    }, []);
+    await onChange();
+  };
   const resolve = async (slug: string, keep: "mine" | "theirs" | "both") => {
     await change(async () => {
       await call("backup.resolve", { slug, keep });
@@ -96,7 +103,7 @@ function Connected({ status, onChange }: { status: BackupStatus; onChange: () =>
   return (
     <>
       <Section
-        title={status.error ? t.backup.failed : status.conflicts.length > 0 ? t.backup.needsYou : pending > 0 ? t.backup.pending : t.backup.upToDate}
+        title={status.error ? t.backup.failed : status.conflicts.length + status.held.length > 0 ? t.backup.needsYou : pending > 0 ? t.backup.pending : t.backup.upToDate}
         about={status.last_at ? t.backup.last(ago(status.last_at)) : t.backup.neverRun}
         actions={<Button kind="main" icon="backup" onClick={run}>{t.backup.run}</Button>}
       >
@@ -126,6 +133,21 @@ function Connected({ status, onChange }: { status: BackupStatus; onChange: () =>
                   <Button small onClick={() => resolve(slug, "theirs")}>{t.backup.theirs}</Button>
                   <Button small onClick={() => resolve(slug, "both")}>{t.backup.both}</Button>
                 </span>
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
+      {status.held.length > 0 && (
+        <Section flush title={t.backup.held} about={t.backup.heldText}>
+          <ul className="lines">
+            {status.held.map(({ slug, reason }) => (
+              <li key={slug}>
+                <div>
+                  <a href={skillHref(`lib:${slug}`)}><strong>{slug}</strong></a>
+                  <span className="muted">{reason}</span>
+                </div>
+                <Button small onClick={() => allow(slug)}>{t.backup.allow}</Button>
               </li>
             ))}
           </ul>

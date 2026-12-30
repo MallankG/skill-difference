@@ -160,7 +160,7 @@ function Screen({ parts }: { parts: string[] }) {
   const [screen, second, third, ...rest] = parts;
   switch (screen) {
     case "cleanup": return <CleanupScreen part={second} />;
-    case "install": return <InstallScreen />;
+    case "install": return <InstallScreen key={second === "ideas" ? third : ""} project={second === "ideas" ? third : undefined} />;
     case "agents": return <AgentsScreen id={second} />;
     case "presets": return <PresetsScreen />;
     case "projects": return <ProjectsScreen />;

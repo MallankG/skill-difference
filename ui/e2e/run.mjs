@@ -78,7 +78,7 @@ await check("no screen scrolls sideways at 360 px, in any language or text size"
     const sizes = page.locator(".choice").nth(1).getByRole("radio");
     await sizes.nth(["small", "medium", "large", "extra_large"].indexOf(size)).click();
     await page.waitForTimeout(150);
-    for (const screen of ["skills", "skills/lib%3Afrontend-design", "skills/lib%3Awebapp-testing/updates", "cleanup/unused", "cleanup/duplicates", "cleanup/problems", "cleanup/cost", "install", "agents", "agents/claude-code", "presets", "projects", "usage", "mcp", "trash/activity", "backup", "settings"]) {
+    for (const screen of ["skills", "skills/lib%3Afrontend-design", "skills/lib%3Awebapp-testing/updates", "cleanup/unused", "cleanup/duplicates", "cleanup/problems", "cleanup/cost", "install", "install/ideas/p1", "agents", "agents/claude-code", "presets", "projects", "usage", "mcp", "trash/activity", "backup", "settings"]) {
       await to(page, screen);
       await page.waitForTimeout(120);
       const wide = await page.evaluate(() => [...document.querySelectorAll("body, main, main .scroll")].some((element) => element.scrollWidth > element.clientWidth + 1));
@@ -89,7 +89,7 @@ await check("no screen scrolls sideways at 360 px, in any language or text size"
 
 await check("filters, statuses, sorting and groups", async (page) => {
   await page.getByRole("button", { name: /^Problems/ }).click();
-  assert.deepEqual((await names(page)).sort(), ["no-header", "old-design-system", "scratch-notes", "team-prompts", "yaml-broken"]);
+  assert.deepEqual((await names(page)).sort(), ["no-header", "scratch-notes", "yaml-broken"]);
   await page.getByRole("button", { name: /^All/ }).click();
   await choose(page.getByRole("combobox", { name: "Source" }), /^obra\/superpowers/);
   assert.equal((await names(page)).length, 7);
@@ -267,6 +267,65 @@ await check("an address that cannot be read says why", async (page) => {
   await page.getByText("It may be private").waitFor();
 });
 
+await check("find by need: your own first, then facts about the others", async (page) => {
+  await to(page, "install");
+  await page.getByRole("textbox").first().fill("postgres best practices");
+  await page.keyboard.press("Enter");
+  await page.getByRole("heading", { name: "You already have these" }).waitFor();
+  await page.locator(".market li").first().waitFor();
+  assert.ok(await page.locator(".market").getByText("Well-known publisher").count() > 0);
+  assert.equal(await page.locator(".market").getByText("No longer maintained").count(), 1);
+  await page.getByRole("textbox").first().fill("offline");
+  await page.keyboard.press("Enter");
+  await page.getByText("skills.sh could not be reached").waitFor();
+  await page.getByRole("textbox").first().fill("zebra");
+  await page.keyboard.press("Enter");
+  await page.getByText("Nothing on skills.sh fits").waitFor();
+  await button(page, "New skill").click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Name").fill("zebra-facts");
+  await dialog.getByLabel("When should an agent use it?").fill("Use for questions about zebras.");
+  await dialog.getByRole("button", { name: "Create skill" }).click();
+  await toast(page, "Created zebra-facts");
+  await page.locator(".detail h2", { hasText: "zebra-facts" }).waitFor();
+});
+
+await check("ideas for a project", async (page) => {
+  await to(page, "projects");
+  await button(page, "Ideas").first().click();
+  await page.getByRole("heading", { name: "Ideas for storefront" }).waitFor();
+  await page.locator(".uses", { hasText: "PostgreSQL" }).waitFor();
+  await page.locator(".market li").first().waitFor();
+  await button(page, "Search with your own words").click();
+  await page.getByText("For example").waitFor();
+});
+
+await check("broken links stay out of the way, and go in one step", async (page) => {
+  assert.equal((await names(page)).includes("team-prompts"), false);
+  await button(page, "Show them").click();
+  assert.deepEqual((await names(page)).sort(), ["old-design-system", "team-prompts"]);
+  await to(page, "cleanup/problems");
+  await button(page, "Remove all 2 links").click();
+  await toast(page, "Moved 2 broken links to the trash");
+  await undo(page);
+  await button(page, "Remove all 2 links").waitFor();
+});
+
+await check("a skill with a password waits for a yes before it is backed up", async (page) => {
+  await to(page, "backup");
+  await button(page, "Back up anyway").click();
+  await toast(page, "The next backup includes release-notes");
+  await page.waitForFunction(() => !document.body.innerText.includes("Waiting because of a password"));
+});
+
+await check("activity as a file", async (page) => {
+  await to(page, "trash/activity");
+  const [file] = await Promise.all([page.waitForEvent("download"), button(page, "Save to a file").click()]);
+  assert.match(file.suggestedFilename(), /^skill-difference-activity-.*\.csv$/);
+  const { readFileSync } = await import("node:fs");
+  assert.match(readFileSync(await file.path(), "utf8"), /^\ufeffat,action,detail\r\n/);
+});
+
 await check("go anywhere with Ctrl+K", async (page) => {
   await page.keyboard.press("Control+k");
   const field = page.locator(".palette input");
@@ -396,7 +455,7 @@ if (!process.env.BASE_URL && (!only || "2,000 skills".includes(only))) {
     assert.ok(typing < 150, `typing took ${Math.round(typing)} ms`);
     await page.locator(".row").first().focus();
     await page.keyboard.press("End");
-    await page.waitForFunction(() => document.activeElement?.getAttribute("aria-rowindex") === "2001");
+    await page.waitForFunction(() => document.activeElement?.getAttribute("aria-rowindex") === document.querySelector("[aria-rowcount]").getAttribute("aria-rowcount"));
     assert.deepEqual(many.problems, []);
     passed += 1;
     console.log(`ok    2,000 skills: shown in ${shown} ms, slowest key ${Math.round(typing)} ms, ${drawn} rows drawn`);

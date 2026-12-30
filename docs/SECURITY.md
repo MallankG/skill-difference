@@ -62,6 +62,7 @@ This page says what Skill Difference protects, from whom, how, and where the pro
 | A name from a log is saved only when it looks like a name | `clean_name` in `src/usage.rs` |
 | MCP secrets are replaced by `••••` before they leave the module | `src/mcp/secrets.rs` |
 | A password in a Git address is used once. It is not saved, and it is not visible in the list of running programs | `src/sources/git.rs` |
+| A skill with something that looks like a password is not backed up until you allow it. The password is never shown or saved whole | `src/secrets.rs`, `src/backup/held.rs` |
 | Backup refuses a public repository unless you allow it on purpose | `src/backup/address.rs` |
 | On macOS and Linux, only you can open the data folder | `make_private` in `src/app.rs` |
 
@@ -69,8 +70,9 @@ This page says what Skill Difference protects, from whom, how, and where the pro
 
 There are no analytics. Skill Difference connects to these computers:
 
-- **skills.sh**, when you search or browse there
+- **skills.sh**, when you search or browse there. A search sends its important words. Ideas for a project send the names of known tools, such as "react", found in files like `package.json`. Nothing else from the project is sent
 - **the repository's server**, when you install, check for updates, update or back up
+- **api.github.com**, when you search, for the stars and the last change of at most six repositories that were found
 - **api.github.com**, at most once a day, to see whether there is a newer Skill Difference. This is the only connection you did not ask for. It never installs anything, and it stops when update checks are switched off in Settings
 - **the address of your backup repository**, without signing in, to find out whether strangers can read it
 
@@ -94,6 +96,6 @@ An empty result means "nothing known was found". It never means "this is safe". 
 - **Other programs that run as you.** They can read the same files, and also our data folder.
 - **MCP secrets on your disk.** Agents keep them in plain text, and so do we when we have to: in copies of settings files, in servers you removed, and in servers that are off in agents without an off switch. They are in `config-backups/`, `mcp-undo/` and `mcp-off/` inside `~/.skill-difference/`.
 - **A password in the proxy setting.** It is stored in plain text in our database.
-- **Secrets inside a skill.** They are not found. A backup sends them along.
+- **Secrets in an unusual shape.** `src/secrets.rs` knows common keys and passwords. A backup sends along what it does not recognize.
 - **Computers with several users.** On Windows, the data folder has the normal permissions of your user folder. On any system, other users may see the page's address with its key for a moment in the list of running programs, when the browser is opened. With `--no-open`, the program starts no browser.
 - **The release itself.** The macOS and Windows programs are not signed. The checksums find a damaged download. To see that a file was built from this repository, use the attestation, as the [README](../README.md#check-where-a-download-comes-from) explains.

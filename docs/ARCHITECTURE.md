@@ -51,6 +51,9 @@ library stay where they are. Nothing is moved into the library until asked.
 | `agents`, `scan`, `metadata` | Which agents exist and what is in their folders |
 | `library` | Install, deploy, undeploy, delete, on/off, versions, edit, adopt |
 | `sources`, `market`, `safety`, `updates` | Getting skills, checking them, keeping them new |
+| `finder` | Finds skills for a need or a project: your own first, then skills.sh with facts from GitHub |
+| `secrets` | Finds passwords and keys in a skill. What it returns is always masked |
+| `create` | Starts a new skill from a template |
 | `catalog` | Joins a scan with the library, labels, presets, use and switched-off skills |
 | `usage`, `insights` | Counting use, duplicates, unused skills, context cost |
 | `organize`, `projects` | Tags, notes, stars, presets, project folders |
@@ -92,10 +95,12 @@ Types: `Target = {agent_id, project_id?}`, `Confirm = {shared?, edited?, danger?
 | `skills.list` | `{}` | `{skills: SkillRow[], installed_agents: id[], unreadable_folders: [{path, reason}]}` |
 | `skills.get` | `{id}` | `SkillRow & {document: string, file_list: [{path, bytes, executable}], versions: Version[], shared_with: {[location_path]: agent_id[]}}` |
 | `skills.read_file` | `{id, path}` | `{text: string \| null, reason?: "binary" \| "too_large"}` |
+| `skills.create` | `{name, description, targets?}` | `{slug}` |
 | `skills.edit` | `{id, path, text, expected_hash}` | `{content_hash, kept_copies: path[]}` |
 | `skills.deploy` | `{ids, targets: Target[], mode?}` | `{}` (a disk skill is adopted first) |
 | `skills.undeploy` | `{ids, targets, confirm?}` | `{undo_ids: string[]}` (disk skills too) |
 | `skills.delete` | `{ids, confirm?}` | `{undo_id}` |
+| `skills.remove_broken_links` | `{}` | `{undo_id, count}` all of them as one step |
 | `skills.switch_off` | `{id, confirm?}` | `{undo_id}` |
 | `skills.switch_on` | `{id}` (the `off_id`) | `{}` |
 | `skills.adopt` | `{ids}` | `{slugs}` |
@@ -138,6 +143,7 @@ type Parked = { id: string; kind: string; label: string; at: string;
 | `install.confirm` | `{preview_id, choices: [{subpath, name?}], targets, mode?}` | `{slugs}` |
 | `install.cancel` | `{preview_id}` | `{}` |
 | `market.search` | `{query}` | `MarketSkill[]` |
+| `market.find` | `{need}` | `Found` |
 | `market.board` | `{board: "hot" \| "trending" \| "all"}` | `MarketSkill[]` |
 | `updates.check` | `{ids?}` | `[{slug, status, detail}]` |
 | `updates.preview` | `{id}` | `{changes: FileChange[], loses: path[], findings: Finding[]}` |
@@ -151,6 +157,16 @@ type Finding = { level: "info" | "warning" | "danger"; title: string; file: stri
                  line: number | null; excerpt: string };
 type FileChange = { path: string; kind: "added" | "removed" | "changed"; diff: string | null };
 type MarketSkill = { id: string; name: string; source: string; installs: number; from: string };
+type Found = {
+  words: string[];               // the words that were searched
+  yours: { id: string; name: string; description: string | null; agents: string[];
+           is_off: boolean; matched: string[] }[];
+  skills: (MarketSkill & {
+    page: string; matched: string[];
+    is_known: boolean;             // a well-known publisher. Not a proof of safety
+    installed_id: string | null;
+    repo: { stars: number; archived: boolean; pushed_at: string | null } | null })[];
+  error: string | null };          // skills.sh failed. `yours` is still there
 ```
 
 ### Insights
@@ -174,6 +190,7 @@ type MarketSkill = { id: string; name: string; source: string; installs: number;
 | `projects.list` | `{}` | `[{id, name, path, kind: "project" \| "linked", exists, skills: ProjectSkill[]}]` |
 | `projects.add` | `{path, kind?, name?}` | `{id}` |
 | `projects.find` | `{folder}` | `{paths}` |
+| `projects.ideas` | `{id}` | `Found & {uses: [{name, search, file}]}` |
 | `projects.remove` / `projects.order` | `{id}` / `{ids}` | `{}` never touches files |
 | `projects.pull` / `projects.push` | `{id, path, confirm?}` | `{}` copy to the library / from it |
 | `agents.list` | `{}` | `AgentRow[]` |
@@ -196,16 +213,17 @@ type AgentRow = { id: string; name: string; skills_dir: string; project_dir: str
 | `mcp.save` | `{agent_id, name, server: McpServer}` | `{}` |
 | `mcp.remove` / `mcp.switch` | `{agent_id, name}` / `{agent_id, name, on}` | `{undo_id}` / `{}` |
 | `mcp.undo` | `{undo_id}` | `{}` |
-| `backup.status` | `{}` | `{connected, url, branch, device, auto, last_at, pending, error, conflicts: [{slug}]}` |
+| `backup.status` | `{}` | `{connected, url, branch, device, auto, last_at, pending, error, conflicts: [{slug}], held: Skipped[]}` |
 | `backup.connect` | `{url, branch?, allow_public?}` | `{}` |
 | `backup.disconnect` | `{}` | `{}` |
-| `backup.run` | `{}` | `{pushed: slug[], pulled: slug[], conflicts: slug[], skipped: [{slug, reason}]}` |
+| `backup.run` | `{}` | `{pushed: slug[], pulled: slug[], conflicts: slug[], skipped: Skipped[]}`, `Skipped = {slug, reason, secret: bool}` |
+| `backup.allow` | `{slug}` | `{}` accepts the secrets that are in it now |
 | `backup.resolve` | `{slug, keep: "mine" \| "theirs" \| "both"}` | `{}` |
 | `backup.history` | `{}` | `[{id, at, device, message}]` |
 | `backup.restore` | `{id}` | `{}` |
 | `settings.get` / `settings.save` | `{}` / partial | `{theme, text_size, language, mode, library_path, proxy, check_every_hours, auto_update, auto_backup, device}` |
 | `service.status` / `service.set` | `{}` / `{on}` | `{supported, on}` / same |
-| `activity.list` | `{limit?}` | `[{at, action, detail}]` |
+| `activity.list` | `{limit?}` at most 100,000 | `[{at, action, detail}]` |
 | `app.info` | `{}` | `{version, data_folder, platform, latest_version: string \| null}` |
 
 `latest_version` is set only when a check found a newer version. The check asks

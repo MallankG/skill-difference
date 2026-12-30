@@ -6,6 +6,31 @@ A version counts as released when it is on the [releases page](https://github.co
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-30
+
+### Added
+
+- **Find by need.** Say what you want to do, such as "test my React app". Your own skills that fit come first, then the ones of skills.sh with installs, stars, a mark for well-known publishers, and a warning when nobody looks after a skill any more. In the terminal: `find`.
+- **Ideas for a project.** Skills that fit what the project is made with. In the terminal: `projects ideas`.
+- **New skill.** Start your own skill from a template. In the terminal: `new`.
+- **A check for passwords.** Passwords and keys inside skills are shown as a problem, and such a skill waits for your yes before it is backed up.
+- **Remove all broken links in one step,** with undo. In the terminal: `clean-links`.
+- Save the activity list to a file. In the terminal: `activity`.
+
+### Changed
+
+- Broken links have their own list and no longer fill the list of skills.
+- An agent whose folder holds only an empty skills folder no longer counts as installed.
+- Usage says when a name is not in your list, such as a skill that is built into the agent.
+
+### Fixed
+
+- Skills that Claude syncs from your account were missing.
+- The start of the usage records was too late, so skills could be called "unknown" too often.
+- Uses were also counted for a skill of the same name in another agent.
+- `list --json` showed no uses the first time.
+- The Agents page said "0 skills" while it was still loading.
+
 ## [0.2.0] - 2026-12-26
 
 ### Changed
@@ -41,6 +66,7 @@ The first version.
 - The agent folders have not been checked against the documents of each agent.
 - Compressed logs of Codex are not read, so its counts can be too low.
 
-[Unreleased]: https://github.com/MallankG/skill-difference/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/MallankG/skill-difference/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/MallankG/skill-difference/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/MallankG/skill-difference/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/MallankG/skill-difference/releases/tag/v0.1.0

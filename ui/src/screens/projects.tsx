@@ -5,6 +5,7 @@ import { call, type Project, type ProjectSkill } from "../api.ts";
 import { Button, Check, Choice, Empty, Group, Head, Loading, MoveButtons, moved, Note, Path, Section, TextField } from "../parts/basics.tsx";
 import { Dialog } from "../parts/dialog.tsx";
 import { Mark, useCodes } from "../parts/marks.tsx";
+import { go } from "../router.ts";
 import { change, messageOf, reload, say, setState, useStore, withConfirm } from "../store.ts";
 import { t } from "../text/index.ts";
 import { Badge } from "../ui/badge.tsx";
@@ -67,6 +68,7 @@ function ProjectView({ project, first, last, move }: { project: Project; first: 
         title={<>{project.name} {project.kind === "linked" && <Badge variant="outline">{t.projects.linked}</Badge>}</>}
         about={<Path path={project.path} />}
         actions={<>
+          {project.exists && project.kind === "project" && <Button small icon="search" onClick={() => go("install", "ideas", project.id)}>{t.find.ideas}</Button>}
           <MoveButtons name={project.name} first={first} last={last} move={move} />
           <Button small kind="quiet" icon="close" label={t.projects.remove(project.name)} onClick={remove} />
         </>}

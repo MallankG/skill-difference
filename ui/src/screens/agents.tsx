@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { call, type AgentRow } from "../api.ts";
-import { countBy } from "../lib/filter.ts";
+import { countBy, isBroken } from "../lib/filter.ts";
 import { Button, CopyButton, Empty, Field, Head, Loading, MoveButtons, moved, Path, Section, Switch, TextField } from "../parts/basics.tsx";
 import { Dialog } from "../parts/dialog.tsx";
 import { Icon } from "../parts/icons.tsx";
@@ -20,7 +20,7 @@ export function AgentsScreen({ id }: { id: string | undefined }) {
   const codes = useCodes();
   const [adding, setAdding] = useState(false);
   const [search, setSearch] = useState("");
-  const counts = useMemo(() => countBy(skills ?? [], (skill) => skill.agents), [skills]);
+  const counts = useMemo(() => countBy((skills ?? []).filter((skill) => !isBroken(skill)), (skill) => skill.agents), [skills]);
   if (agents === null) return <div className="scroll page" data-scroll><Loading /></div>;
   const chosen = agents.find((agent) => agent.id === id);
   if (id) return <AgentPage key={id} agent={chosen} />;
@@ -49,7 +49,7 @@ export function AgentsScreen({ id }: { id: string | undefined }) {
                 {agent.custom && <Badge variant="outline">{t.agents.custom}</Badge>}
                 <Path path={agent.skills_dir} />
               </div>
-              <span className="agent-count muted">{t.skills.count(counts.get(agent.id) ?? 0)}</span>
+              <span className="agent-count muted">{skills === null ? "…" : t.skills.count(counts.get(agent.id) ?? 0)}</span>
               <Badge className="agent-usage" variant={agent.usage === "none" ? "outline" : "secondary"}>{t.agents.usage[agent.usage]}</Badge>
               <Switch on={agent.enabled} hideLabel label={t.agents.show(agent.name)} title={t.agents.showHint} onChange={(on) => enable(agent, on)} />
               <MoveButtons name={agent.name} first={index === 0} last={index === installed.length - 1} move={(by) => move(index, by)} />

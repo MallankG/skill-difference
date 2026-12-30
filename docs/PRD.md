@@ -47,7 +47,7 @@ Claude Code also has its own `/skill-doctor` command, which reports each skill's
 
 ## Baseline: everything Skills Manager does
 
-The aim is to do everything in this section. [How far it is](#how-far-it-is) names the parts that version 0.2.0 leaves out. The list comes from Skills Manager 1.51.0's README, screen text, app commands, command line tool and recent changelog.
+The aim is to do everything in this section. [How far it is](#how-far-it-is) names the parts that version 0.3.0 leaves out. The list comes from Skills Manager 1.51.0's README, screen text, app commands, command line tool and recent changelog.
 
 ### Library and list
 
@@ -151,6 +151,16 @@ All 17 extras are in the plan. Eight overlap with the baseline, so nine are new.
 | 15 | Backup and restore | Your setup saves to a private GitHub repo and restores on a new computer. | Yes | 4 | Partly. Works with any Git address, but does not make the repository for you |
 | 16 | Usage charts | Trends show by week, project and agent. | New | 5 | Built, for the four agents with readable logs |
 | 17 | MCP servers | Connections for supported agents can be viewed, added, removed and switched off, with secrets hidden. | New | 5 | Built, for 13 agents |
+
+Later additions, from using version 0.2.0 on a real computer and from Vercel's [find-skills](https://github.com/vercel-labs/skills) skill:
+
+| # | Extra | Done when | Status |
+| --- | --- | --- | --- |
+| 18 | Find by need | You say what you want to do. Your own skills that fit come first, then skills.sh with facts that help to choose. | Built, in 0.3.0 |
+| 19 | Ideas for a project | Skills are suggested that fit what a project is made with. Only the names of its tools are sent. | Built, in 0.3.0 |
+| 20 | New skill | A new skill starts from a template and is added to the agents you choose. | Built, in 0.3.0 |
+| 21 | Password check | Passwords and keys in a skill are shown, and are not backed up without a yes. | Built, in 0.3.0. Finds known shapes only |
+| 22 | Remove broken links | All links that lead nowhere go in one step, with undo. | Built, in 0.3.0 |
 
 ## Supported agents
 
@@ -296,18 +306,18 @@ The code for all five stages is part of version 0.1.0.
 
 ## How far it is
 
-### Not in version 0.2.0
+### Not in version 0.3.0
 
 - Signing in with GitHub to create the backup repository, and revoking another computer's access. Make an empty private repository yourself, then enter its address.
 - Storing a sign-in key. The `git` program on your computer signs in, with whatever it already uses.
-- Finding secrets inside skills. A backup contains every file of every library skill, so keep passwords out of skills.
-- Exporting the activity log, and a "What's new" page.
+- A "What's new" page.
 - The agents' own on/off switches.
 
 ### Not checked yet
 
 - **Agent folders.** The 59 entries come from Skills Manager's list. Nobody has compared them with each agent's own documentation.
 - **Real logs.** The log readers are tested with made-up logs in the shape we expect. Agents change their logs without notice.
-- **macOS and Windows.** The tests run on both for every change. Nobody has used the program by hand on either yet.
+- **macOS and Windows.** The tests run on both for every change. Version 0.2.0 was tried on one Mac with real skills, only to look at them. Nobody has used it by hand on Windows yet.
 - **The background job.** Tests check the files it writes. The real schedulers of macOS, Windows and Linux are not part of the tests.
+- **Finding skills.** The tests use made-up answers of skills.sh and GitHub.
 - **MCP servers.** The shapes come from each agent's documentation. The tests do not start the agents themselves.
