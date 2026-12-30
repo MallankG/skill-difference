@@ -52,7 +52,7 @@ library stay where they are. Nothing is moved into the library until asked.
 | `library` | Install, deploy, undeploy, delete, on/off, versions, edit, adopt |
 | `sources`, `market`, `safety`, `updates` | Getting skills, checking them, keeping them new |
 | `finder` | Finds skills for a need or a project: your own first, then skills.sh with facts from GitHub |
-| `discover` | What is popular on skills.sh, also sorted by use. Remembers answers for ten minutes |
+| `discover` | What is popular on skills.sh, also sorted by use. Trending is our own count: skills.sh gives the installs of each week, and we compare the last two weeks with the two before |
 | `secrets` | Finds passwords and keys in a skill. What it returns is always masked |
 | `create` | Starts a new skill from a template |
 | `catalog` | Joins a scan with the library, labels, presets, use and switched-off skills |
@@ -147,7 +147,6 @@ type Parked = { id: string; kind: string; label: string; at: string;
 | `market.find` | `{need}` | `Found` |
 | `market.trends` | `{}` | `{trending: Listed[], popular: Listed[], use_cases: [{id, skills: Listed[]}]}` |
 | `market.use_case` | `{id}` such as `design` | `{trending: Listed[], popular: Listed[]}` |
-| `market.board` | `{board: "hot" \| "trending" \| "all"}` | `MarketSkill[]` |
 | `updates.check` | `{ids?}` | `[{slug, status, detail}]` |
 | `updates.preview` | `{id}` | `{changes: FileChange[], loses: path[], findings: Finding[]}` |
 | `updates.apply` | `{ids, confirm?}` | `[{slug, status: "updated" \| "current" \| "needs_confirmation" \| "error", detail, needs?, kept_copies}]` |
@@ -160,7 +159,7 @@ type Finding = { level: "info" | "warning" | "danger"; title: string; file: stri
                  line: number | null; excerpt: string };
 type FileChange = { path: string; kind: "added" | "removed" | "changed"; diff: string | null };
 type MarketSkill = { id: string; name: string; source: string; installs: number; from: string };
-type Listed = MarketSkill & { page: string; is_trending: boolean; installed_id: string | null };
+type Listed = MarketSkill & { page: string; recent: number | null; is_trending: boolean; installed_id: string | null };
 type Found = {
   words: string[];               // the words that were searched
   yours: { id: string; name: string; description: string | null; agents: string[];

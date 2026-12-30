@@ -46,7 +46,6 @@ pub fn call(app: &App, name: &str, body: Value) -> Result<Value> {
         "install.confirm" => install::confirm(app, read(body)?),
         "install.cancel" => install::cancel(app, read(body)?),
         "market.search" => install::search(app, read(body)?),
-        "market.board" => install::board(app, read(body)?),
         "market.trends" => install::trends(app, read(body)?),
         "market.use_case" => install::use_case(app, read(body)?),
         "market.find" => install::find(app, read(body)?),

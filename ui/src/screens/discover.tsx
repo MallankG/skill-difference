@@ -95,6 +95,7 @@ function Rows({ skills, ranked, trending }: { skills: Listed[]; ranked?: boolean
             <a className="muted" href={skill.page} target="_blank" rel="noreferrer" aria-label={t.find.page(skill.name)}>{skill.source}</a>
             <span className="found-facts">
               <span className="muted">{t.install.installs(skill.installs, compact(skill.installs))}</span>
+              {trending && skill.recent !== null && <span>{t.discover.recent(compact(skill.recent))}</span>}
               {skill.is_trending && !trending && <Badge variant="secondary">{t.discover.rising}</Badge>}
             </span>
           </div>

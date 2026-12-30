@@ -412,6 +412,7 @@ export const en = {
       development: "Development", design: "Design", marketing: "Marketing", writing: "Writing", office: "Documents and office",
       data: "Data and AI", testing: "Testing", cloud: "Cloud and servers", security: "Security", media: "Video, images and sound", business: "Business and product",
     },
+    recent: (short: string) => `${short} in two weeks`,
     trending: "Trending now",
     popular: "Most installed",
     rising: "Trending",

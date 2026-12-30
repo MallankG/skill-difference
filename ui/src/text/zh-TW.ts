@@ -411,6 +411,7 @@ export const zhTW: Text = {
       development: "開發", design: "設計", marketing: "行銷", writing: "寫作", office: "文件與辦公",
       data: "資料與 AI", testing: "測試", cloud: "雲端與伺服器", security: "安全", media: "影片、圖片與聲音", business: "商業與產品",
     },
+    recent: (short) => `最近兩週 ${short} 次`,
     trending: "正在流行",
     popular: "安裝最多",
     rising: "流行",

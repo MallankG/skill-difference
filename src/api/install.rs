@@ -82,16 +82,6 @@ pub fn use_case(app: &App, body: Id) -> Result<Value> {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Board {
-    board: String,
-}
-
-pub fn board(app: &App, body: Board) -> Result<Value> {
-    answer(market::board(app, &body.board)?)
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Check {
     #[serde(default)]
     ids: Option<Vec<String>>,

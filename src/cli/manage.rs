@@ -46,7 +46,13 @@ pub fn usage(session: &Session, args: &UsageArgs) -> Result<()> {
     }
     let mut sums: Vec<(String, i64)> = sums.into_iter().collect();
     sums.sort_by_key(|(_, runs)| -runs);
-    let none = if counts_uses(session)? { "No use found in the logs." } else { NO_LOGS };
+    // The note goes to the error output, so scripts that read the JSON see it too.
+    let none = if counts_uses(session)? {
+        "No use found in the logs."
+    } else {
+        eprintln!("{NO_LOGS}");
+        "No counts."
+    };
     let table: Vec<String> = sums.iter().map(|(key, runs)| format!("{runs:>6}  {key}")).collect();
     session.print(&answer, or_none(table.join("\n"), none));
     Ok(())
@@ -63,7 +69,9 @@ pub fn trending(session: &Session, use_case: Option<String>) -> Result<()> {
     };
     let row = |skill: &Value| {
         let installed = if skill["installed_id"].is_null() { "" } else { "  [installed]" };
-        format!("  {}  {} installs{installed}", text(&skill["from"]), skill["installs"])
+        let recent = skill["recent"].as_u64().map(|count| format!(", {count} in two weeks"));
+        let recent = recent.unwrap_or_default();
+        format!("  {}  {} installs{recent}{installed}", text(&skill["from"]), skill["installs"])
     };
     let part = |title: &str, skills: &Value| {
         format!("{title}\n{}", or_none(lines(skills, row), "  None."))
@@ -161,6 +169,11 @@ pub fn unused(session: &Session, days: u32) -> Result<()> {
         None => "There are no logs yet, so nothing is known.".to_string(),
     };
     let unknown = answer["unknown_ids"].as_array().map_or(0, Vec::len);
+    if answer["tracked_since"].is_null() {
+        // Without logs, "no unused skills" would be wrong.
+        session.print(&answer, since);
+        return Ok(());
+    }
     let list = or_none(named(session, &answer["ids"])?, "No unused skills.");
     session.print(&answer, format!("{list}\n\n{since} Unknown: {unknown} skills."));
     Ok(())

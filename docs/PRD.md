@@ -63,7 +63,7 @@ The aim is to do everything in this section. [How far it is](#how-far-it-is) nam
 
 - Install from a Git repo (public or private), a local folder, or a `.zip` or `.skill` file.
 - Preview a repo's skills, then pick and rename the ones you want. Import a whole folder at once, and cancel midway.
-- Browse and search skills.sh, with hot, trending and all-time lists.
+- Browse and search skills.sh, with trending and all-time lists.
 - Choose agents right after installing, with your last choice remembered.
 - Reopen repos you installed from, and hear when they gain new skills.
 - Check for updates by hand or on a schedule: hourly, every 6 hours or daily. Apply them automatically if you choose.
@@ -161,7 +161,7 @@ Later additions, from using version 0.2.0 on a real computer and from Vercel's [
 | 20 | New skill | A new skill starts from a template and is added to the agents you choose. | Built, in 0.3.0 |
 | 21 | Password check | Passwords and keys in a skill are shown, and are not backed up without a yes. | Built, in 0.3.0. Finds known shapes only |
 | 22 | Remove broken links | All links that lead nowhere go in one step, with undo. | Built, in 0.3.0 |
-| 23 | Discover | Trending and most installed skills are shown, also sorted by use. | Built, in 0.3.0. Sorted by the words in the names, because skills.sh has no groups |
+| 23 | Discover | Trending and most installed skills are shown, also sorted by use. | Built, in 0.3.0. Sorted by the words in the names, because skills.sh has no groups. Trending compares the last two weeks with the two before, in the 2,000 most installed skills, because skills.sh stopped its own list |
 | 24 | Own folders | You choose where skills are stored, and add folders to look in. | Built, in 0.3.0 |
 | 25 | Ask before reading logs | No log is opened before you say yes, and all counts can be deleted. | Built, in 0.3.0 |
 

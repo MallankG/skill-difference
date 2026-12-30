@@ -1,8 +1,7 @@
 //! Searches the public skills.sh directory.
 //!
-//! The search has a JSON address. The boards do not, so their skills are read
-//! from the data inside the web page. Fetching and reading are kept apart, so
-//! the reading can be tested without a network.
+//! Fetching and reading are kept apart, so the reading can be tested without a
+//! network.
 
 use std::collections::HashSet;
 use std::time::Duration;
@@ -38,15 +37,18 @@ pub fn search(app: &App, query: &str) -> Result<Vec<MarketSkill>> {
     read_search(&text)
 }
 
-/// `board` is `hot`, `trending` or `all`.
-pub fn board(app: &App, board: &str) -> Result<Vec<MarketSkill>> {
-    let path = match board {
-        "hot" => "/hot",
-        "trending" => "/trending",
-        "all" => "/",
-        _ => return Err(Error::invalid("Choose hot, trending or all.")),
-    };
-    read_board(&fetch(app, path, &[])?)
+/// A skill of the list of most installed ones.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Popular {
+    pub skill: MarketSkill,
+    /// Installs of each of the last weeks. The newest is the last one, and it
+    /// can be a week that is not over yet.
+    pub weeks: Vec<u64>,
+}
+
+/// One page of the most installed skills, 200 on each. The first page is 0.
+pub fn popular(app: &App, page: usize) -> Result<Vec<Popular>> {
+    read_popular(&fetch(app, &format!("/api/skills/all-time/{page}"), &[])?)
 }
 
 /// Speaks to websites the way the settings ask for.
@@ -95,6 +97,8 @@ struct Raw {
     source: String,
     #[serde(default)]
     installs: u64,
+    #[serde(default, rename = "weeklyInstalls")]
+    weeks: Vec<u64>,
 }
 
 #[derive(Deserialize)]
@@ -102,26 +106,18 @@ struct SearchAnswer {
     skills: Vec<serde_json::Value>,
 }
 
-fn read_search(text: &str) -> Result<Vec<MarketSkill>> {
+fn read(text: &str) -> Result<impl Iterator<Item = Raw> + use<>> {
     let answer: SearchAnswer = serde_json::from_str(text).map_err(|_| changed())?;
     // One strange skill should not hide the others.
-    let skills = answer.skills.into_iter().filter_map(|value| serde_json::from_value(value).ok());
-    Ok(clean(skills))
+    Ok(answer.skills.into_iter().filter_map(|value| serde_json::from_value(value).ok()))
 }
 
-fn read_board(page: &str) -> Result<Vec<MarketSkill>> {
-    // The data is JSON inside a JavaScript text, so its quotes are written \".
-    let page = page.replace("\\\"", "\"");
-    let skills = ["\"skillId\":", "\"skill_id\":"].into_iter().flat_map(|key| {
-        page.match_indices(key).filter_map(|(index, _)| {
-            // Go back to the start of the object, then let the JSON reader
-            // find its end.
-            let start = page[..index].rfind('{')?;
-            serde_json::Deserializer::from_str(&page[start..]).into_iter::<Raw>().next()?.ok()
-        })
-    });
-    let skills = clean(skills);
-    if skills.is_empty() { Err(changed()) } else { Ok(skills) }
+fn read_search(text: &str) -> Result<Vec<MarketSkill>> {
+    Ok(clean(read(text)?).into_iter().map(|one| one.skill).collect())
+}
+
+fn read_popular(text: &str) -> Result<Vec<Popular>> {
+    Ok(clean(read(text)?))
 }
 
 fn changed() -> Error {
@@ -130,7 +126,7 @@ fn changed() -> Error {
 
 /// Leaves out repeats and skills we could not install. The answer comes from
 /// the web, so `from` must be a plain `owner/repo@skill` and nothing else.
-fn clean(skills: impl Iterator<Item = Raw>) -> Vec<MarketSkill> {
+fn clean(skills: impl Iterator<Item = Raw>) -> Vec<Popular> {
     let mut seen = HashSet::new();
     skills
         .filter_map(|raw| {
@@ -144,7 +140,8 @@ fn clean(skills: impl Iterator<Item = Raw>) -> Vec<MarketSkill> {
                 return None;
             }
             let name = if raw.name.is_empty() { raw.skill_id } else { raw.name };
-            Some(MarketSkill { id, name, source: raw.source, installs: raw.installs, from })
+            let skill = MarketSkill { id, name, source: raw.source, installs: raw.installs, from };
+            Some(Popular { skill, weeks: raw.weeks })
         })
         .collect()
 }
@@ -176,25 +173,23 @@ mod tests {
     }
 
     #[test]
-    fn reads_the_data_inside_a_board_page() {
-        let page = r#"<script>self.__next_f.push([1,"5:[{\"source\":\"a/b\",\"skillId\":\"one\",\"name\":\"One\",\"installs\":7,\"change\":1},{\"installs\":3,\"name\":\"\",\"skillId\":\"two\",\"source\":\"a/b\"},{\"source\":\"a/b\",\"skillId\":\"one\",\"name\":\"One\",\"installs\":7}]\n"])</script>"#;
-        let skills = read_board(page).unwrap();
-        let names: Vec<_> =
-            skills.iter().map(|skill| (skill.name.as_str(), skill.installs)).collect();
-        assert_eq!(names, [("One", 7), ("two", 3)]);
-        assert_eq!(skills[1].from, "a/b@two");
+    fn reads_the_most_installed_skills() {
+        let text = r#"{"skills":[
+            {"source":"a/b","skillId":"one","name":"One","installs":7,"weeklyInstalls":[3,4]},
+            {"source":"a/b","skillId":"two","name":"","installs":3},
+            {"source":"a/b","skillId":"one","name":"One","installs":7}],"total":3,"page":0}"#;
+        let popular = read_popular(text).unwrap();
+        let found: Vec<_> =
+            popular.iter().map(|one| (one.skill.from.as_str(), one.weeks.len())).collect();
+        assert_eq!(found, [("a/b@one", 2), ("a/b@two", 0)]);
+        assert_eq!(popular[1].skill.name, "two");
+        assert_eq!(read_popular(r#"{"error":"Invalid view"}"#).unwrap_err().code, Code::Network);
     }
 
     #[test]
-    fn a_changed_page_is_an_error_and_not_an_empty_list() {
-        assert_eq!(read_board("<html>new design</html>").unwrap_err().code, Code::Network);
-    }
-
-    #[test]
-    fn unknown_boards_are_refused() {
+    fn an_empty_search_asks_nobody() {
         let home = tempfile::tempdir().unwrap();
         let app = App::open(home.path()).unwrap();
-        assert_eq!(board(&app, "../x").unwrap_err().code, Code::Invalid);
         assert!(search(&app, "  ").unwrap().is_empty());
     }
 
@@ -204,8 +199,7 @@ mod tests {
         let home = tempfile::tempdir().unwrap();
         let app = App::open(home.path()).unwrap();
         assert!(!search(&app, "pdf").unwrap().is_empty());
-        for name in ["hot", "trending", "all"] {
-            assert!(!board(&app, name).unwrap().is_empty(), "{name}");
-        }
+        let popular = popular(&app, 0).unwrap();
+        assert!(popular.len() > 50 && popular.iter().any(|one| one.weeks.len() > 3));
     }
 }

@@ -85,7 +85,7 @@ function find(id) {
 const isBroken = (skill) => skill.problems.some((problem) => problem.kind === "broken_link");
 
 const installedFrom = (skill) => skills.find((item) => item.slug === skill.name && item.source?.url === `https://github.com/${skill.source}`)?.id ?? null;
-const listed = (skill, at) => ({ ...skill, page: `https://skills.sh/${skill.id}`, is_trending: at > 4 && at < 11, installed_id: installedFrom(skill) });
+const listed = (skill, at) => ({ ...skill, page: `https://skills.sh/${skill.id}`, recent: Math.round(skill.installs / 9), is_trending: at > 4 && at < 11, installed_id: installedFrom(skill) });
 
 /** Your own skills first, then the ones of skills.sh. */
 function findFor(words) {
@@ -459,7 +459,6 @@ const api = {
     const all = market.map(listed);
     return id === "legal" ? { trending: [], popular: [] } : { trending: all.slice(6, 9), popular: all.slice(0, 9) };
   },
-  "market.board": ({ board }) => (board === "all" ? market : board === "hot" ? market.slice(3).concat(market.slice(0, 3)) : [...market].reverse()),
   "updates.check": ({ ids }) => skills.filter((skill) => skill.slug && skill.source?.url && (!ids || ids.includes(skill.id)))
     .map((skill) => ({ slug: skill.slug, status: skill.update_status, detail: skill.update_detail })),
   "updates.preview": ({ id }) => {

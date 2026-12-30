@@ -88,7 +88,7 @@ export type Candidate = MarketSkill & {
 };
 export type Found = { words: string[]; yours: Yours[]; skills: Candidate[]; error: string | null };
 export type Ideas = Found & { uses: { name: string; search: string; file: string }[] };
-export type Listed = MarketSkill & { page: string; is_trending: boolean; installed_id: string | null };
+export type Listed = MarketSkill & { page: string; recent: number | null; is_trending: boolean; installed_id: string | null };
 export type UseCase =
   | "development" | "design" | "marketing" | "writing" | "office" | "data"
   | "testing" | "cloud" | "security" | "media" | "business";
@@ -231,7 +231,6 @@ export type Api = {
   "market.find": [{ need: string }, Found];
   "market.trends": [Empty, Trends];
   "market.use_case": [{ id: string }, Omit<Trends, "use_cases">];
-  "market.board": [{ board: "hot" | "trending" | "all" }, MarketSkill[]];
   "updates.check": [{ ids?: string[] }, { slug: string; status: string; detail: string | null }[]];
   "updates.preview": [{ id: string }, { changes: FileChange[]; loses: string[]; findings: Finding[] }];
   "updates.apply": [{ ids: string[]; confirm?: Confirm }, UpdateResult[]];

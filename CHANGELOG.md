@@ -22,6 +22,7 @@ A version counts as released when it is on the [releases page](https://github.co
 
 ### Changed
 
+- The "Hot" and "Trending" lists of skills.sh are gone, because the site now sends the same skills in all of them. Discover works out what is trending from the installs of the last weeks.
 - **Logs are read only after you say yes.** They hold your conversations, so the page asks first. Until then, uses are not counted. You can switch it off again and delete all counts. In the terminal: `logs allow`, `logs stop` and `logs forget`.
 - "Find projects" no longer starts with your whole home folder. You choose where it looks.
 - The safety check is faster for large skills and shows at most eight harmless findings of one kind.

@@ -411,6 +411,7 @@ export const ko: Text = {
       development: "개발", design: "디자인", marketing: "마케팅", writing: "글쓰기", office: "문서 및 사무",
       data: "데이터 및 AI", testing: "테스트", cloud: "클라우드 및 서버", security: "보안", media: "영상, 이미지, 소리", business: "비즈니스 및 제품",
     },
+    recent: (short) => `최근 2주 ${short}회`,
     trending: "지금 인기 상승 중",
     popular: "가장 많이 설치됨",
     rising: "인기 상승",

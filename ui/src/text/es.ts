@@ -412,6 +412,7 @@ export const es: Text = {
       development: "Desarrollo", design: "Diseño", marketing: "Marketing", writing: "Escritura", office: "Documentos y oficina",
       data: "Datos e IA", testing: "Pruebas", cloud: "Nube y servidores", security: "Seguridad", media: "Vídeo, imagen y sonido", business: "Negocio y producto",
     },
+    recent: (short) => `${short} en dos semanas`,
     trending: "En tendencia",
     popular: "Más instaladas",
     rising: "En tendencia",

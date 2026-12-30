@@ -411,6 +411,7 @@ export const zh: Text = {
       development: "开发", design: "设计", marketing: "营销", writing: "写作", office: "文档与办公",
       data: "数据与 AI", testing: "测试", cloud: "云与服务器", security: "安全", media: "视频、图片与声音", business: "商业与产品",
     },
+    recent: (short) => `最近两周 ${short} 次`,
     trending: "正在流行",
     popular: "安装最多",
     rising: "流行",
