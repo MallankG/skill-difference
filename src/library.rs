@@ -30,7 +30,10 @@ pub use change::{edit_file, path_inside, replace, restore_version, versions};
 pub use deploy::{deploy, plan_deploy, undeploy};
 pub use move_library::move_library;
 pub(crate) use places::{Reader, readers, readers_of};
-pub use remove::{Plan, delete, plan_delete, skill_ids, switch_off, switch_on, undo};
+pub use remove::{
+    Plan, broken_links, delete, plan_delete, remove_broken_links, skill_ids, switch_off, switch_on,
+    undo,
+};
 pub use take_out::{plan_take_out, take_out};
 
 use places::{State, real_folder, real_place};
@@ -247,18 +250,22 @@ pub fn export(app: &App, id: &str, folder: &Path) -> Result<PathBuf> {
 /// Finds a skill by its id. Looks at the disk each time, because people move
 /// things around.
 pub fn locate(app: &App, id: &str) -> Result<Located> {
+    locate_in(app, id, &scan::scan_app(app)?)
+}
+
+/// Like `locate`, for many skills: one look at the disk is enough for all.
+fn locate_in(app: &App, id: &str, report: &scan::Report) -> Result<Located> {
     let slug = id.strip_prefix("lib:");
     let wanted = match slug {
         Some(slug) => Some(real_folder(&rows::skill(app, slug)?.path)),
         None => None,
     };
-    let report = scan::scan_app(app)?;
-    let found = report.skills.into_iter().find(|skill| match &wanted {
+    let found = report.skills.iter().find(|skill| match &wanted {
         Some(path) => skill.path == *path,
-        None => disk_id(&skill.path) == id,
+        None => skill.id == id,
     });
 
-    if let (None, Some(skill)) = (slug, &found) {
+    if let (None, Some(skill)) = (slug, found) {
         refuse_library_skill(app, &skill.path)?;
     }
 
@@ -269,15 +276,15 @@ pub fn locate(app: &App, id: &str) -> Result<Located> {
             slug: Some(slug.to_string()),
             path: rows::skill(app, slug)?.path,
             agents: found.as_ref().map(|skill| skill.agents.clone()).unwrap_or_default(),
-            locations: found.map(|skill| paths_of(&skill)).unwrap_or_default(),
+            locations: found.map(paths_of).unwrap_or_default(),
         },
         (None, Some(skill)) => Located {
             id: id.to_string(),
             name: skill.name.clone(),
             slug: None,
             path: skill.path.clone(),
-            locations: paths_of(&skill),
-            agents: skill.agents,
+            locations: paths_of(skill),
+            agents: skill.agents.clone(),
         },
         (None, None) if off_entry(app, id)?.is_some() => return Err(is_off_error(id)),
         (None, None) => return Err(Error::not_found("That skill is no longer there.")),

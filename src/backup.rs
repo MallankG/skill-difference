@@ -6,6 +6,7 @@
 
 mod address;
 mod git;
+mod held;
 mod labels;
 mod merge;
 mod shelf;
@@ -23,6 +24,7 @@ use crate::error::{Code, Error, Result};
 use crate::files;
 use crate::library::{Source, SourceKind};
 use git::{Entry, Git, Pushed};
+use held::Allowed;
 use labels::{Labels, is_slug};
 use merge::{Action, Skills, plan};
 use shelf::{Library, Shelf};
@@ -57,6 +59,8 @@ pub struct Status {
     pub pending: usize,
     pub error: Option<String>,
     pub conflicts: Vec<Conflict>,
+    /// Skills that wait because of a password inside.
+    pub held: Vec<Skipped>,
 }
 
 #[derive(Debug, Serialize)]
@@ -78,6 +82,14 @@ pub struct Report {
 pub struct Skipped {
     pub slug: String,
     pub reason: String,
+    /// It holds something that looks like a password. `allow` sends it anyway.
+    pub secret: bool,
+}
+
+impl Skipped {
+    fn new(slug: &str, reason: impl Into<String>) -> Self {
+        Self { slug: slug.to_string(), reason: reason.into(), secret: false }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -200,6 +212,7 @@ pub fn status(app: &App) -> Result<Status> {
 fn status_of(app: &App, shelf: &dyn Shelf) -> Result<Status> {
     let connected = is_connected(app)?;
     let state = read_state(app)?;
+    let held = if connected { held(app, shelf)? } else { Vec::new() };
     Ok(Status {
         connected,
         url: app.setting(URL)?,
@@ -207,15 +220,33 @@ fn status_of(app: &App, shelf: &dyn Shelf) -> Result<Status> {
         device: device(app)?,
         auto: app.setting("auto_backup")?.as_deref() == Some("true"),
         last_at: app.setting(LAST_AT)?,
-        pending: if connected { pending(app, shelf, &state)? } else { 0 },
+        pending: if connected { pending(app, shelf, &state, &held)? } else { 0 },
         error: app.setting(ERROR)?,
         conflicts: state.conflicts.into_keys().map(|slug| Conflict { slug }).collect(),
+        held,
     })
+}
+
+/// Skills with something like a password inside, that nobody allowed yet.
+fn held(app: &App, shelf: &dyn Shelf) -> Result<Vec<Skipped>> {
+    let allowed = Allowed::read(app)?;
+    Ok(shelf.skills()?.iter().filter_map(|(slug, path)| allowed.hold(slug, path)).collect())
+}
+
+/// Sends a skill to the backup although it holds something like a password.
+/// Something new inside it is asked about again.
+pub fn allow(app: &App, slug: &str) -> Result<()> {
+    let path = folder_of(&Library(app), slug)?
+        .ok_or_else(|| Error::not_found(format!("The library has no skill called {slug}.")))?;
+    let mut allowed = Allowed::read(app)?;
+    allowed.add(slug, &path);
+    allowed.save(app)?;
+    app.record("backup.allow", slug)
 }
 
 /// Counts skills that are different from the last backup, plus one when only
 /// labels are.
-fn pending(app: &App, shelf: &dyn Shelf, state: &State) -> Result<usize> {
+fn pending(app: &App, shelf: &dyn Shelf, state: &State, held: &[Skipped]) -> Result<usize> {
     let skills = shelf.skills()?;
     let here: BTreeSet<&String> = skills.iter().map(|(slug, _)| slug).collect();
     let changed = skills.iter().filter(|(slug, path)| {
@@ -225,7 +256,9 @@ fn pending(app: &App, shelf: &dyn Shelf, state: &State) -> Result<usize> {
     });
     let changed: BTreeSet<&String> = changed.map(|(slug, _)| slug).collect();
     let deleted = state.synced.keys().filter(|slug| !here.contains(slug));
-    let waiting = |slug: &&String| !state.conflicts.contains_key(*slug);
+    let waiting = |slug: &&String| {
+        !state.conflicts.contains_key(*slug) && held.iter().all(|held| held.slug != **slug)
+    };
     let count = changed.into_iter().chain(deleted).filter(waiting).count();
     let labels_changed = Labels::read(app)? != state.labels;
     Ok(if count == 0 && labels_changed { 1 } else { count })
@@ -343,7 +376,7 @@ fn bring_here(
         };
         if let Err(error) = done {
             // One bad skill must not stop the others. It is tried again next time.
-            report.skipped.push(Skipped { slug: slug.clone(), reason: error.message });
+            report.skipped.push(Skipped::new(slug, error.message));
             continue;
         }
         let new = match action {
@@ -406,17 +439,22 @@ fn read_library(app: &App, shelf: &dyn Shelf, git: &Git, theirs: &Theirs) -> Res
     let mut skipped = Vec::new();
     let mut hashes = BTreeMap::new();
     let all = shelf.skills()?;
+    let allowed = Allowed::read(app)?;
     let labels = {
         // Nobody may change a skill while we copy it. The lock ends here,
         // because the library takes it itself later.
         let _lock = app.write_lock()?;
         for (slug, path) in &all {
+            if let Some(held) = allowed.hold(slug, path) {
+                skipped.push(held);
+                continue;
+            }
             match copy_skill(slug, path, &stage.join(slug)) {
                 Ok(hash) => {
                     hashes.insert(slug.clone(), hash);
                 }
                 Err(error) => {
-                    skipped.push(Skipped { slug: slug.clone(), reason: error.message });
+                    skipped.push(Skipped::new(slug, error.message));
                 }
             }
         }
@@ -429,7 +467,7 @@ fn read_library(app: &App, shelf: &dyn Shelf, git: &Git, theirs: &Theirs) -> Res
     let skills: Skills = git.list(&tree)?.into_iter().map(|entry| (entry.name, entry.id)).collect();
     // Git does not store empty folders. That must not look like a deletion.
     for slug in hashes.keys().filter(|slug| !skills.contains_key(*slug)) {
-        skipped.push(Skipped { slug: slug.clone(), reason: "It has no files.".to_string() });
+        skipped.push(Skipped::new(slug, "It has no files."));
     }
     Ok(Mine { skills, hashes, skipped, labels })
 }

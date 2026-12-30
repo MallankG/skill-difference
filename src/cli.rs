@@ -49,6 +49,10 @@ enum Command {
     List(skills::ListArgs),
     /// Show one skill with its files and text
     Show(skills::ShowArgs),
+    /// Find skills for something you need, in your own words
+    Find(get::FindArgs),
+    /// Start a new skill from a template
+    New(skills::NewArgs),
     /// Install skills from a folder, archive, Git address or owner/repo
     Install(get::InstallArgs),
     /// Add skills to agents
@@ -116,8 +120,19 @@ enum Command {
         #[command(subcommand)]
         action: Option<manage::TrashAction>,
     },
+    /// What was done lately. Save it with: activity --json > activity.json
+    Activity {
+        #[arg(long, default_value_t = 50)]
+        limit: u32,
+    },
     /// List everything that needs your attention
     Doctor,
+    /// Remove every link that leads nowhere
+    CleanLinks {
+        /// Only list them
+        #[arg(long)]
+        dry_run: bool,
+    },
     /// Copy a skill to a folder
     Export { skill: String, folder: PathBuf },
     /// The skill that teaches AI agents to use this command
@@ -234,6 +249,8 @@ fn run(cli: Cli) -> Result<()> {
     match command {
         Command::List(args) => skills::list(session, &args),
         Command::Show(args) => skills::show(session, &args),
+        Command::Find(args) => get::find(session, &args),
+        Command::New(args) => skills::new(session, &args),
         Command::Install(args) => get::install(session, &args),
         Command::Add(args) => skills::add(session, &args),
         Command::Remove(args) => skills::remove(session, &args),
@@ -254,7 +271,9 @@ fn run(cli: Cli) -> Result<()> {
         Command::Mcp { action } => manage::mcp(session, action),
         Command::Backup { action } => manage::backup(session, action),
         Command::Trash { action } => manage::trash(session, action),
+        Command::Activity { limit } => manage::activity(session, limit),
         Command::Doctor => manage::doctor(session),
+        Command::CleanLinks { dry_run } => manage::clean_links(session, dry_run),
         Command::Export { skill, folder } => skills::export(session, &skill, &folder),
         Command::AgentSkill { action } => manage::agent_skill(session, action),
         Command::Background => background::run(session),

@@ -23,6 +23,7 @@ use time::{Duration, OffsetDateTime, UtcOffset};
 
 use crate::app::App;
 use crate::error::{Error, Result};
+use crate::metadata::Problem;
 use crate::scan::{self, Skill};
 use log_files::Collected;
 
@@ -68,6 +69,9 @@ pub struct SkillUsage {
     pub last_at: Option<String>,
     pub agents: Vec<String>,
 }
+
+/// By the name the logs use for a skill: one entry for each agent.
+pub type Summary = BTreeMap<String, Vec<SkillUsage>>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -140,7 +144,7 @@ pub fn refresh_if_stale(app: &App) -> Result<()> {
 
 /// The saved counts, by the name the logs use for the skill.
 /// Use `usage_of` to find the ones that belong to a skill on disk.
-pub fn summary(app: &App) -> Result<BTreeMap<String, SkillUsage>> {
+pub fn summary(app: &App) -> Result<Summary> {
     let db = app.db();
     let mut query = db.prepare(
         "SELECT skill, agent_id, SUM(runs), SUM(CASE WHEN day >= ?1 THEN runs ELSE 0 END),
@@ -148,7 +152,7 @@ pub fn summary(app: &App) -> Result<BTreeMap<String, SkillUsage>> {
          FROM usage_daily GROUP BY skill, agent_id ORDER BY skill, agent_id",
     )?;
     let mut rows = query.query([first_day(30)])?;
-    let mut summary: BTreeMap<String, SkillUsage> = BTreeMap::new();
+    let mut summary = Summary::new();
     while let Some(row) = rows.next()? {
         let usage = SkillUsage {
             runs: row.get(2)?,
@@ -156,16 +160,25 @@ pub fn summary(app: &App) -> Result<BTreeMap<String, SkillUsage>> {
             last_at: row.get(4)?,
             agents: vec![row.get(1)?],
         };
-        summary.entry(row.get(0)?).or_default().add(&usage);
+        summary.entry(row.get(0)?).or_default().push(usage);
     }
     Ok(summary)
 }
 
 /// Adds up the counts that belong to `skill`.
-pub fn usage_of(skill: &Skill, summary: &BTreeMap<String, SkillUsage>) -> SkillUsage {
+///
+/// Several skills can have one name, each for another agent. A run belongs to
+/// the ones its agent can use. A library skill moves between agents, so it
+/// keeps the runs of agents it was in before.
+pub fn usage_of(skill: &Skill, summary: &Summary) -> SkillUsage {
     let mut total = SkillUsage::default();
-    for name in log_names(skill) {
-        if let Some(usage) = summary.get(&name) {
+    // Nobody can run a link that leads nowhere.
+    if skill.problems.contains(&Problem::BrokenLink) {
+        return total;
+    }
+    let any_agent = skill.agents.is_empty() || skill.id.starts_with("lib:");
+    for usage in log_names(skill).iter().filter_map(|name| summary.get(name)).flatten() {
+        if any_agent || usage.agents.iter().any(|agent| skill.agents.contains(agent)) {
             total.add(usage);
         }
     }
@@ -278,18 +291,24 @@ pub(crate) fn tracking(app: &App, agent_id: &str) -> Result<Option<Tracking>> {
 fn note_tracking(app: &App, agent_id: &str, collected: &Collected, now: i64) -> Result<()> {
     // Old logs prove nothing about a time from which others were deleted.
     let oldest_complete = match agent_id {
-        "claude-code" => now - claude_keeps_days(&app.home) * 24 * 60 * 60,
+        // It deletes the oldest logs first. So when an older one is still here,
+        // nothing newer was deleted either.
+        "claude-code" => (now - claude_keeps_days(&app.home) * 24 * 60 * 60)
+            .min(collected.oldest_log.unwrap_or(now)),
         _ if collected.incomplete => now,
         _ => i64::MIN,
     };
     let earlier = tracking(app, agent_id)?;
+    // Lines we read before are not read again, but their days are saved.
+    let earliest = collected.earliest.into_iter().chain(store::first_day(app, agent_id)?).min();
+    let from_logs = earliest.unwrap_or(now).clamp(oldest_complete, now);
     // Codex compresses logs that are a few days old. After a longer break, some
     // may have become unreadable before we saw them.
     let still_readable = if collected.incomplete { now - 24 * 60 * 60 } else { oldest_complete };
     let since = match earlier {
         // Nothing can have been lost unseen since the last time.
-        Some(earlier) if earlier.checked >= still_readable => earlier.since,
-        _ => collected.earliest.unwrap_or(now).clamp(oldest_complete, now),
+        Some(earlier) if earlier.checked >= still_readable => earlier.since.min(from_logs),
+        _ => from_logs,
     };
     app.set_setting(&format!("usage_since:{agent_id}"), Some(&time_text(since)))?;
     app.set_setting(&format!("usage_checked:{agent_id}"), Some(&time_text(now)))

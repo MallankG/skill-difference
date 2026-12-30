@@ -9,6 +9,7 @@ use super::{AddTo, Id, Ids, Nothing, answer, done, undo_ids};
 use crate::agents::{self, AgentChange};
 use crate::app::App;
 use crate::error::Result;
+use crate::finder;
 use crate::library::{Confirm, Target};
 use crate::organize::{self, presets, presets::PresetDraft};
 use crate::projects::{self, Kind};
@@ -99,6 +100,10 @@ pub struct Folder {
 
 pub fn find_projects(app: &App, body: Folder) -> Result<Value> {
     Ok(json!({ "paths": projects::find(app, Path::new(body.folder.trim()))? }))
+}
+
+pub fn project_ideas(app: &App, body: Id) -> Result<Value> {
+    answer(finder::ideas(app, &body.id)?)
 }
 
 pub fn remove_project(app: &App, body: Id) -> Result<Value> {

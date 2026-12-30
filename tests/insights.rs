@@ -120,11 +120,12 @@ fn a_gap_in_reading_or_old_counts_make_it_unknown() {
     usage::refresh(&app).unwrap();
     assert_eq!(unused(&app, &skills(&app), 7).unwrap().ids.len(), 1);
 
-    // Nobody read the logs for two months.
+    // Nobody read the logs for two months. The last 30 days are still there.
     let long_ago = (OffsetDateTime::now_utc() - Duration::days(60)).format(&Rfc3339).unwrap();
     app.set_setting("usage_since:claude-code", Some("2020-01-01T00:00:00Z")).unwrap();
     app.set_setting("usage_checked:claude-code", Some(&long_ago)).unwrap();
     assert!(unused(&app, &skills(&app), 7).unwrap().ids.is_empty());
     usage::refresh(&app).unwrap();
-    assert!(unused(&app, &skills(&app), 7).unwrap().ids.is_empty());
+    assert_eq!(unused(&app, &skills(&app), 7).unwrap().ids.len(), 1);
+    assert!(unused(&app, &skills(&app), 45).unwrap().ids.is_empty());
 }

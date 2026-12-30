@@ -51,7 +51,30 @@ impl Agent {
                 .detect
                 .iter()
                 .flat_map(|relative| candidates(home, relative))
-                .any(|path| path.exists())
+                .any(|path| path.exists() && !self.is_leftover(home, &path))
+    }
+
+    /// Other tools make a skills folder for agents nobody installed. So a folder
+    /// that holds nothing but an empty skills folder, or one full of broken
+    /// links, says nothing about the agent.
+    fn is_leftover(&self, home: &Path, folder: &Path) -> bool {
+        let skills = candidates(home, &self.skills_dir);
+        let mut folder = folder.to_path_buf();
+        loop {
+            let Ok(entries) = files::entries(&folder) else { return false };
+            let [only] = entries.as_slice() else { return false };
+            if skills.contains(only) {
+                return !files::entries(only)
+                    .unwrap_or_default()
+                    .iter()
+                    // `is_dir` follows links, so a broken one does not count.
+                    .any(|entry| entry.is_dir());
+            }
+            if !skills.iter().any(|skills| skills.starts_with(only)) {
+                return false;
+            }
+            folder = only.clone();
+        }
     }
 
     /// Every folder this agent may read skills from, whether it exists or not.

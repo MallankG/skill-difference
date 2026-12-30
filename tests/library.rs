@@ -1001,3 +1001,28 @@ fn ids_depend_only_on_the_real_path() {
     assert_eq!(disk_id(&folder).len(), "disk:".len() + 16);
     assert_ne!(disk_id(&folder), disk_id(Path::new("elsewhere")));
 }
+
+#[cfg(unix)]
+#[test]
+fn broken_links_go_together_and_come_back_together() {
+    let world = World::new(&[".claude", ".cursor", ".roo"]);
+    world.write_skill(".claude/skills/good", "good");
+    let link = |place: &str| {
+        let place = world.path(place);
+        fs::create_dir_all(place.parent().unwrap()).unwrap();
+        std::os::unix::fs::symlink("/nowhere/at/all", place).unwrap();
+    };
+    for agent in [".claude", ".cursor", ".roo", ".agents"] {
+        link(&format!("{agent}/skills/old"));
+        link(&format!("{agent}/skills/older"));
+    }
+    let before = world.state();
+    assert_eq!(library::broken_links(&world.app).unwrap().len(), 8);
+    let parked = library::remove_broken_links(&world.app).unwrap();
+    assert_eq!((parked.items.len(), parked.label.as_str()), (8, "8 broken links"));
+    assert!(world.path(".claude/skills/good/SKILL.md").is_file());
+    assert!(!files::occupied(&world.path(".cursor/skills/old")));
+    fails(library::remove_broken_links(&world.app), Code::NotFound);
+    library::undo(&world.app, &parked.id).unwrap();
+    assert_eq!(world.state(), before);
+}

@@ -72,6 +72,13 @@ pub fn save(
     Ok(())
 }
 
+/// The first day with a use of a skill, in seconds since 1970.
+pub fn first_day(app: &App, agent_id: &str) -> Result<Option<i64>> {
+    let sql = "SELECT MIN(day) FROM usage_daily WHERE agent_id = ?1";
+    let day: Option<String> = app.db().query_row(sql, [agent_id], |row| row.get(0))?;
+    Ok(day.and_then(|day| super::seconds(&format!("{day}T00:00:00Z"))))
+}
+
 /// Skills that were counted before, even if they are gone now.
 pub fn counted_names(app: &App) -> Result<HashSet<String>> {
     let db = app.db();

@@ -8,7 +8,7 @@ use crate::app::App;
 use crate::error::Result;
 use crate::library::{self, Mode, Source, Target};
 use crate::sources::{self, Choice};
-use crate::{agent_skill, market, service, updates};
+use crate::{agent_skill, finder, market, service, updates};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -60,6 +60,16 @@ pub struct Search {
 
 pub fn search(app: &App, body: Search) -> Result<Value> {
     answer(market::search(app, &body.query)?)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Need {
+    need: String,
+}
+
+pub fn find(app: &App, body: Need) -> Result<Value> {
+    answer(finder::find(app, &body.need)?)
 }
 
 #[derive(Deserialize)]

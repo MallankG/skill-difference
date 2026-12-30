@@ -12,7 +12,7 @@ use crate::settings::Change;
 use crate::{agents, release, service, settings};
 
 const DEFAULT_ACTIVITY: u32 = 100;
-const MAX_ACTIVITY: u32 = 1000;
+const MAX_ACTIVITY: u32 = 100_000;
 
 pub fn mcp(app: &App, _: Nothing) -> Result<Value> {
     let installed: Vec<String> = agents::rows(app)?
@@ -111,6 +111,17 @@ pub struct Resolve {
 
 pub fn resolve_backup(app: &App, body: Resolve) -> Result<Value> {
     backup::resolve(app, &body.slug, body.keep)?;
+    done()
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Allow {
+    slug: String,
+}
+
+pub fn allow_backup(app: &App, body: Allow) -> Result<Value> {
+    backup::allow(app, &body.slug)?;
     done()
 }
 

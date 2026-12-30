@@ -1,5 +1,6 @@
 //! Deleting, switching off, and undoing both.
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
@@ -7,12 +8,16 @@ use serde_json::{Value, json};
 
 use super::places::{self, State, real_place};
 use super::rows::{self, SavedSkill};
-use super::{Confirm, Located, change, is_off_error, locate, note, off_entry, unfinished};
+use super::{
+    Confirm, Located, change, is_off_error, locate, locate_in, note, off_entry, unfinished,
+};
 use crate::agents;
 use crate::app::App;
 use crate::error::{Code, Error, Need, Result};
 use crate::files;
+use crate::metadata::Problem;
 use crate::parked::{self, Kind, Parked};
+use crate::scan::{self, Origin, Skill};
 
 /// What an action would do beyond what was asked.
 #[derive(Default)]
@@ -80,6 +85,47 @@ pub fn delete(app: &App, ids: &[String], confirm: Confirm) -> Result<Parked> {
     park_all(app, Kind::Trash, "delete", removals)
 }
 
+/// Links that lead nowhere, such as the ones another tool left behind. No agent
+/// can use them, so removing them takes nothing away from anyone.
+pub fn broken_links(app: &App) -> Result<Vec<PathBuf>> {
+    Ok(find_broken_links(app)?.into_iter().map(|skill| skill.path).collect())
+}
+
+fn find_broken_links(app: &App) -> Result<Vec<Skill>> {
+    let ours: HashSet<PathBuf> = rows::deployments(app)?.into_iter().map(|row| row.path).collect();
+    let mut links = scan::scan_app(app)?.skills;
+    links.retain(|skill| {
+        skill.problems.contains(&Problem::BrokenLink)
+            && skill.locations.iter().all(|place| place.origin != Origin::Plugin)
+            // Those belong to a library skill, which has its own way to go.
+            && !ours.contains(&skill.path)
+    });
+    Ok(links)
+}
+
+/// Removes all of them in one step that can be undone.
+pub fn remove_broken_links(app: &App) -> Result<Parked> {
+    let _lock = unfinished::begin(app)?;
+    let links = find_broken_links(app)?;
+    if links.is_empty() {
+        return Err(Error::not_found("There are no broken links."));
+    }
+    let saved =
+        links.iter().map(|link| rows::snapshot(app, &link.id)).collect::<Result<Vec<_>>>()?;
+    let paths: Vec<PathBuf> = links.into_iter().map(|link| link.path).collect();
+    let label = match paths.len() {
+        1 => "1 broken link".to_string(),
+        count => format!("{count} broken links"),
+    };
+    let parked = parked::park(app, Kind::Trash, &label, &paths, extra(&saved)?)?;
+    if let Err(error) = rows::remove(app, &saved) {
+        parked::restore(app, &parked.id)?;
+        return Err(error);
+    }
+    note(app, "delete", &label);
+    Ok(parked)
+}
+
 /// What `delete` would do. Changes nothing.
 pub fn plan_delete(app: &App, ids: &[String]) -> Result<Plan> {
     let (removals, affected) = find_removals(app, ids)?;
@@ -88,6 +134,7 @@ pub fn plan_delete(app: &App, ids: &[String]) -> Result<Plan> {
 }
 
 fn find_removals(app: &App, ids: &[String]) -> Result<(Vec<Removal>, Affected)> {
+    let report = scan::scan_app(app)?;
     let mut affected = Affected::default();
     let mut removals: Vec<Removal> = Vec::new();
     for id in ids {
@@ -97,7 +144,7 @@ fn find_removals(app: &App, ids: &[String]) -> Result<(Vec<Removal>, Affected)> 
         if off_entry(app, id)?.is_some() {
             return Err(is_off_error(id));
         }
-        let skill = locate(app, id)?;
+        let skill = locate_in(app, id, &report)?;
         let mut saved = rows::snapshot(app, id)?;
         let mut paths = Vec::new();
         if skill.slug.is_some() && files::occupied(&skill.path) {
@@ -224,13 +271,14 @@ fn take_places(
 fn park_all(app: &App, kind: Kind, action: &str, removals: Vec<Removal>) -> Result<Parked> {
     let mut names = Vec::new();
     let mut paths = Vec::new();
+    let mut seen = HashSet::new();
     let mut saved = Vec::new();
     for removal in removals {
         names.push(removal.name);
         for path in removal.paths {
             // A copy we made can be chosen twice: with its library skill, and
             // as a skill of its own.
-            if !paths.iter().any(|known: &PathBuf| real_place(known) == real_place(&path)) {
+            if seen.insert(real_place(&path)) {
                 paths.push(path);
             }
         }
@@ -292,10 +340,10 @@ fn refuse_dead_links(app: &App, parked: &Parked, saved: &[SavedSkill]) -> Result
 /// Plugins replace their own files, so a change here would not last.
 pub fn refuse_plugin(path: &Path) -> Result<()> {
     let text = path.to_string_lossy().replace('\\', "/");
-    if text.contains("/.claude/plugins/") {
+    if text.contains("/.claude/plugins/") || text.contains("/.claude/skills/synced/") {
         return Err(Error::new(
             Code::Unsupported,
-            "A Claude Code plugin manages this skill. Change it in the plugin instead.",
+            "A Claude Code plugin or your Claude account manages this skill. Change it there instead.",
         )
         .with_details([path.display().to_string()]));
     }

@@ -1,6 +1,6 @@
-//! Fingerprints and costs of skills, remembered while the program runs.
+//! Fingerprints, costs and forgotten passwords of skills, remembered while the program runs.
 //!
-//! Both need the content of files, which is slow for thousands of skills. So
+//! All need the content of files, which is slow for thousands of skills. So
 //! they are worked out again only when a name, size or time in the folder
 //! changed.
 
@@ -14,12 +14,18 @@ use super::Entry;
 use crate::files;
 use crate::insights::{self, Cost};
 use crate::scan::{self, Skill};
+use crate::secrets;
+
+/// A few are enough to make somebody look.
+const MAX_SECRETS: usize = 3;
 
 #[derive(Debug, Clone, Default)]
 pub struct Facts {
     /// `None` when a file could not be read.
     pub hash: Option<String>,
     pub cost: Cost,
+    /// Where something looks like a password, in words.
+    pub secrets: Vec<String>,
 }
 
 /// By folder: the state it was in, and what we found out then.
@@ -44,6 +50,7 @@ impl FactCache {
         let facts = Facts {
             hash: files::hash_folder(folder).ok(),
             cost: insights::cost(skill.description.as_deref(), &skill_text(folder)),
+            secrets: secrets::check(folder).iter().take(MAX_SECRETS).map(secrets::place).collect(),
         };
         self.lock().insert(folder.to_path_buf(), (state, facts.clone()));
         facts

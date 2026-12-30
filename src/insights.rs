@@ -8,7 +8,7 @@ use time::OffsetDateTime;
 use crate::app::App;
 use crate::error::Result;
 use crate::files;
-use crate::metadata;
+use crate::metadata::{self, Problem};
 use crate::scan::Skill;
 use crate::usage::{self, Quality};
 
@@ -165,6 +165,10 @@ pub fn unused(app: &App, skills: &[Skill], days: u32) -> Result<Unused> {
         tracked_since: since.map(usage::time_text),
     };
     for skill in skills {
+        // A broken link is a problem of its own.
+        if skill.problems.contains(&Problem::BrokenLink) {
+            continue;
+        }
         if usage::usage_of(skill, &summary).last_at.is_some_and(|last| last >= start) {
             continue;
         }

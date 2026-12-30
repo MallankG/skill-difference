@@ -189,7 +189,7 @@ fn saved(app: &App) -> Result<Vec<Project>> {
     Ok(projects.collect::<rusqlite::Result<_>>()?)
 }
 
-fn find_saved(app: &App, id: &str) -> Result<Project> {
+pub(crate) fn find_saved(app: &App, id: &str) -> Result<Project> {
     saved(app)?
         .into_iter()
         .find(|project| project.id == id)

@@ -49,9 +49,10 @@ pub fn board(app: &App, board: &str) -> Result<Vec<MarketSkill>> {
     read_board(&fetch(app, path, &[])?)
 }
 
-fn fetch(app: &App, path: &str, query: &[(&str, &str)]) -> Result<String> {
+/// Speaks to websites the way the settings ask for.
+pub(crate) fn client(app: &App, timeout: Duration) -> Result<ureq::Agent> {
     let mut config = ureq::Agent::config_builder()
-        .timeout_global(Some(TIMEOUT))
+        .timeout_global(Some(timeout))
         .https_only(true)
         .max_redirects(3)
         .user_agent("skill-difference");
@@ -61,8 +62,11 @@ fn fetch(app: &App, path: &str, query: &[(&str, &str)]) -> Result<String> {
             .map_err(|_| Error::invalid("The proxy address in the settings is not valid."))?;
         config = config.proxy(Some(proxy));
     }
-    let agent = config.build().new_agent();
-    let mut answer = agent
+    Ok(config.build().new_agent())
+}
+
+fn fetch(app: &App, path: &str, query: &[(&str, &str)]) -> Result<String> {
+    let mut answer = client(app, TIMEOUT)?
         .get(format!("{SITE}{path}"))
         .query_pairs(query.iter().copied())
         .call()

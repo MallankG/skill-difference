@@ -22,6 +22,10 @@ const MAX_DEPTH: usize = 6;
 const SKIPPED_FOLDERS: [&str; 3] = [".git", "node_modules", ".venv"];
 /// The only agent whose plugins we know how to find.
 const PLUGIN_AGENT: &str = "claude-code";
+/// Where Claude Code puts what it gets from claude.ai.
+const SYNCED: &str = "synced";
+/// Claude Code's logs call the skills of the account `anthropic-skills:pdf`.
+const ACCOUNT_PLUGIN: &str = "anthropic-skills";
 
 /// Everything one scan found.
 #[derive(Debug, Serialize)]
@@ -115,7 +119,7 @@ impl Root {
 }
 
 /// Every agent gets one extra level, because some keep a group of skills in a
-/// subfolder, such as Claude Code's `synced`.
+/// subfolder.
 fn depth_for(agent: &Agent) -> usize {
     if agent.nested { MAX_DEPTH } else { 1 }
 }
@@ -207,7 +211,7 @@ pub fn scan_projects(projects: &[(String, PathBuf, bool)], agents: &[Agent]) -> 
 /// object instead of the list, and no outer `plugins`. Anything else is skipped.
 /// Old versions stay in the cache for a while, so we never list the cache itself.
 fn plugin_roots(home: &Path, agent_is_installed: bool) -> Roots {
-    let mut roots = Roots::new();
+    let mut roots = synced_roots(home, agent_is_installed);
     let Some(file) = read_json(&home.join(".claude/plugins/installed_plugins.json")) else {
         return roots;
     };
@@ -242,6 +246,38 @@ fn plugin_roots(home: &Path, agent_is_installed: bool) -> Roots {
         }
     }
     roots
+}
+
+/// Claude Code also gets skills and plugins from the person's claude.ai
+/// account. They are in `synced/<account>/`, and Claude Code replaces them by
+/// itself, so they count as a plugin's.
+fn synced_roots(home: &Path, agent_is_installed: bool) -> Roots {
+    let new_root = |plugin: String| {
+        let mut root = Root::new(Origin::Plugin, 0);
+        root.plugin = Some(plugin);
+        if agent_is_installed {
+            root.agents.push(PLUGIN_AGENT.to_string());
+        }
+        root
+    };
+    let mut roots = Roots::new();
+    for account in visible_folders(&home.join(".claude/skills").join(SYNCED)) {
+        roots.insert(account, new_root(ACCOUNT_PLUGIN.to_string()));
+    }
+    for account in visible_folders(&home.join(".claude/plugins").join(SYNCED)) {
+        for plugin in visible_folders(&account) {
+            let name = plugin_name(&plugin, &file_name(&plugin));
+            roots.insert(plugin.join("skills"), new_root(name));
+        }
+    }
+    roots
+}
+
+/// Folders inside `folder`. Hidden ones hold downloads that are not finished.
+fn visible_folders(folder: &Path) -> Vec<PathBuf> {
+    let mut folders = files::entries(folder).unwrap_or_default();
+    folders.retain(|path| path.is_dir() && !file_name(path).starts_with('.'));
+    folders
 }
 
 /// Skills are named after the plugin's own file, which can differ from `key`.

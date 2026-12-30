@@ -37,6 +37,7 @@ pub fn problem(problem: &Value) -> String {
         "missing_header" => "SKILL.md has no header".into(),
         "invalid_header" => format!("The header has a mistake: {detail}"),
         "missing_name" => "The header has no name".into(),
+        "secret" => format!("Something looks like a password or key: {detail}"),
         "missing_description" => "The header has no description".into(),
         other => other.to_string(),
     }

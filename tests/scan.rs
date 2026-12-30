@@ -291,3 +291,40 @@ fn scanning_changes_nothing() {
     scan(home.path(), &built_in());
     assert_eq!(before, snapshot(home.path()));
 }
+
+/// Another tool can make a skills folder for every agent it knows.
+#[test]
+fn a_leftover_skills_folder_is_not_an_installed_agent() {
+    let home = TempDir::new().unwrap();
+    for folder in [".cursor/skills", ".omp/agent/skills", ".roo/skills", ".kiro/skills"] {
+        fs::create_dir_all(home.path().join(folder)).unwrap();
+    }
+    add_skill(home.path(), ".roo/skills/example");
+    fs::write(home.path().join(".kiro/settings.json"), "{}").unwrap();
+    let report = scan(home.path(), &built_in());
+    assert_eq!(report.installed_agents, ["roo-code", "kiro"]);
+}
+
+#[test]
+fn finds_what_claude_code_gets_from_the_account() {
+    let home = TempDir::new().unwrap();
+    add_skill(home.path(), ".claude/skills/mine");
+    add_skill(home.path(), ".claude/skills/synced/me_1/docx");
+    add_skill(home.path(), ".claude/skills/synced/.staging/half");
+    let plugin = ".claude/plugins/synced/me_1/2b26";
+    add_skill(home.path(), &format!("{plugin}/skills/review"));
+    fs::create_dir_all(home.path().join(plugin).join(".claude-plugin")).unwrap();
+    let manifest = home.path().join(plugin).join(".claude-plugin/plugin.json");
+    fs::write(manifest, r#"{"name":"helper"}"#).unwrap();
+
+    let report = scan(home.path(), &built_in());
+    let names: Vec<&str> = report.skills.iter().map(|skill| skill.name.as_str()).collect();
+    assert_eq!(names, ["docx", "mine", "review"]);
+    for (name, plugin) in [("docx", "anthropic-skills"), ("review", "helper")] {
+        let skill = find(&report, name);
+        assert_eq!(skill.agents, ["claude-code"]);
+        assert_eq!(skill.locations.len(), 1);
+        assert_eq!(skill.locations[0].origin, Origin::Plugin);
+        assert_eq!(skill.locations[0].plugin.as_deref(), Some(plugin));
+    }
+}

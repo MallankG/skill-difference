@@ -6,6 +6,7 @@ use clap::Args;
 use serde_json::{Value, json};
 use skill_difference::error::{Error, Result};
 use skill_difference::library::{self, Mode, Plan, Target};
+use skill_difference::usage;
 
 use super::find::{self, ids};
 use super::show::{joined, lines, or_none, problem, text};
@@ -22,6 +23,11 @@ pub struct ListArgs {
 }
 
 pub fn list(session: &Session, args: &ListArgs) -> Result<()> {
+    if session.json {
+        // Otherwise a new install would say that nothing was ever used. The
+        // list is still right without fresh counts.
+        let _ = usage::refresh_if_stale(&session.app);
+    }
     let mut answer = session.call("skills.list", json!({}))?;
     let agent = args.agent.as_deref().map(|name| find::agent_id(session, name)).transpose()?;
     if let Some(skills) = answer["skills"].as_array_mut() {
@@ -35,14 +41,30 @@ pub fn list(session: &Session, args: &ListArgs) -> Result<()> {
             has("agents", &agent) && has("tags", &args.tag)
         });
     }
-    let count = answer["skills"].as_array().map_or(0, Vec::len);
-    let mut text = or_none(lines(&answer["skills"], one_line), "No skills.");
+    // Hundreds of dead links would hide the skills.
+    let (broken, working): (Vec<Value>, Vec<Value>) =
+        find::items(answer["skills"].clone()).into_iter().partition(is_broken_link);
+    let count = working.len();
+    let mut text = or_none(lines(&json!(working), one_line), "No skills.");
+    if !broken.is_empty() {
+        text.push_str(&format!(
+            "\n\n! {} links lead nowhere. See them with: skill-difference doctor",
+            broken.len()
+        ));
+    }
     for folder in answer["unreadable_folders"].as_array().into_iter().flatten() {
         let (path, reason) = (self::text(&folder["path"]), self::text(&folder["reason"]));
         text.push_str(&format!("\n! Could not read {path}: {reason}"));
     }
     session.print(&answer, format!("{text}\n\n{count} skills"));
     Ok(())
+}
+
+/// A link to a folder that is gone.
+pub fn is_broken_link(skill: &Value) -> bool {
+    skill["problems"]
+        .as_array()
+        .is_some_and(|all| all.iter().any(|one| one["kind"] == "broken_link"))
 }
 
 fn one_line(skill: &Value) -> String {
@@ -89,6 +111,32 @@ pub fn show(session: &Session, args: &ShowArgs) -> Result<()> {
         text(&skill["document"]),
     );
     session.print(&skill, answer);
+    Ok(())
+}
+
+#[derive(Args)]
+pub struct NewArgs {
+    /// A short name, such as release-notes
+    name: String,
+    /// When an agent should use it
+    #[arg(long, short)]
+    description: String,
+    #[command(flatten)]
+    place: Where,
+}
+
+pub fn new(session: &Session, args: &NewArgs) -> Result<()> {
+    let targets = if args.place.agents.is_empty() {
+        Vec::new()
+    } else {
+        find::targets(session, &args.place)?
+    };
+    let body = json!({ "name": args.name, "description": args.description, "targets": targets });
+    let mut answer = session.call("skills.create", body)?;
+    let slug = text(&answer["slug"]);
+    let file = library::get(&session.app, &slug)?.path.join("SKILL.md");
+    answer["file"] = json!(file);
+    session.print(&answer, format!("Made {slug}. Now write its steps in {}", file.display()));
     Ok(())
 }
 

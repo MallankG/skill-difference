@@ -5,11 +5,71 @@ use std::path::Path;
 use clap::Args;
 use serde_json::{Value, json};
 use skill_difference::error::{Code, Error, Need, Result};
-use skill_difference::safety;
+use skill_difference::{safety, secrets};
 
 use super::find::{self, ids, items};
-use super::show::{finding, lines, or_none, text};
+use super::show::{finding, joined, lines, or_none, text};
 use super::{How, Session, Where};
+
+#[derive(Args)]
+pub struct FindArgs {
+    /// What you need, such as: test my React app
+    #[arg(required = true)]
+    need: Vec<String>,
+}
+
+pub fn find(session: &Session, args: &FindArgs) -> Result<()> {
+    let answer = session.call("market.find", json!({ "need": args.need.join(" ") }))?;
+    session.print(&answer, found_skills(&answer));
+    Ok(())
+}
+
+/// The skills that are here first, because they cost nothing to try.
+pub fn found_skills(found: &Value) -> String {
+    let mut parts = Vec::new();
+    let yours = lines(&found["yours"], |skill| {
+        let state = if skill["is_off"] == true {
+            "switched off".to_string()
+        } else {
+            or_none(joined(&skill["agents"]), "no agent")
+        };
+        format!("  {}  [{state}]  {}", text(&skill["name"]), text(&skill["id"]))
+    });
+    if !yours.is_empty() {
+        parts.push(format!("On this computer already:\n{yours}"));
+    }
+    let skills = lines(&found["skills"], found_skill);
+    if !skills.is_empty() {
+        parts.push(format!("On skills.sh:\n{skills}"));
+        parts.push("Look first: skill-difference install OWNER/REPO@NAME --dry-run".to_string());
+    }
+    match found["error"].as_str() {
+        Some(error) => parts.push(format!("! {error}")),
+        None if skills.is_empty() => parts.push(
+            "Nothing on skills.sh fits. Try other words, or start your own: skill-difference new"
+                .to_string(),
+        ),
+        None => {}
+    }
+    parts.join("\n\n")
+}
+
+fn found_skill(skill: &Value) -> String {
+    let mut facts = vec![format!("{} installs", text(&skill["installs"]))];
+    if skill["is_known"] == true {
+        facts.push("well-known publisher".to_string());
+    }
+    if let Some(stars) = skill["repo"]["stars"].as_u64() {
+        facts.push(format!("{stars} stars"));
+    }
+    if skill["repo"]["archived"] == true {
+        facts.push("no longer maintained".to_string());
+    }
+    if skill["installed_id"].is_string() {
+        facts.push("installed".to_string());
+    }
+    format!("  {}  ({})\n    {}", text(&skill["from"]), facts.join(", "), text(&skill["page"]))
+}
 
 #[derive(Args)]
 pub struct InstallArgs {
@@ -231,7 +291,7 @@ pub fn check(session: &Session, folder: &Path) -> Result<()> {
     if !folder.is_dir() {
         return Err(Error::not_found(format!("{} is not a folder.", folder.display())));
     }
-    let findings = json!(safety::check(folder));
+    let findings = json!([safety::check(folder), secrets::check(folder)].concat());
     let text = or_none(lines(&findings, finding), "Found nothing risky. Still read it yourself.");
     session.print(&findings, text);
     Ok(())

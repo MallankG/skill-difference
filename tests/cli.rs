@@ -220,3 +220,36 @@ fn terminal_codes_in_names_are_harmless() {
     let list = world.text(&["list"]);
     assert!(!list.contains('\u{1b}') && list.contains("[2Jb"), "{list}");
 }
+
+#[test]
+fn a_new_skill_a_password_and_the_activity() {
+    let world = World::new();
+    let made =
+        world.json(&["new", "Release Notes", "-d", "Use when: releasing", "-a", "claude-code"]);
+    assert_eq!(made["slug"], "release-notes");
+    assert!(world.path(".claude/skills/release-notes/SKILL.md").is_file());
+    assert!(PathBuf::from(made["file"].as_str().unwrap()).is_file());
+    let (_, error) = world.error(&["new", "release-notes", "-d", "Again"]);
+    assert_eq!(error["code"], "conflict");
+    assert!(world.text(&["activity"]).contains("install  release-notes"));
+    assert_eq!(world.json(&["activity", "--limit", "1"]).as_array().unwrap().len(), 1);
+
+    assert_eq!(world.text(&["doctor"]).trim(), "Everything looks fine.");
+    let key = format!("ghp_{}", "q7Zt2Lm9Xc4Vb8Nk1Rw6Ys3Pd5Hf0JgaB1c2D");
+    world.write(".codex/skills/chart/notes.md", &format!("Token: {key}\n"));
+    let doctor = world.text(&["doctor"]);
+    assert!(doctor.contains("notes.md:1, GitHub key") && !doctor.contains(&key), "{doctor}");
+    let check = world.text(&["check", ".codex/skills/chart"]);
+    assert!(check.contains("GitHub key (notes.md:1)"), "{check}");
+}
+
+#[test]
+fn ideas_need_a_known_project() {
+    let world = World::new();
+    world.write("shop/readme.md", "Nothing special");
+    world.text(&["projects", "add", "shop"]);
+    let ideas = world.json(&["projects", "ideas", "shop"]);
+    assert_eq!((&ideas["uses"], &ideas["skills"]), (&json!([]), &json!([])));
+    assert_eq!(world.error(&["projects", "ideas", "nope"]).1["code"], "not_found");
+    assert_eq!(world.error(&["find", "help", "me"]).1["code"], "invalid");
+}

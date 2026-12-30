@@ -430,3 +430,30 @@ fn hooks_and_temporary_files_do_nothing() {
         fs::read_dir(&backup).unwrap().map(|entry| entry.unwrap().file_name()).collect();
     assert_eq!(left, ["repo.git"]);
 }
+
+#[test]
+fn a_password_waits_until_the_person_allows_it() {
+    let (remote, one, _two) = two_computers();
+    let key = |end: &str| format!("Key: ghp_q7Zt2Lm9Xc4Vb8Nk1Rw6Ys3Pd5Hf0Jg{end}");
+    one.write("a", &key("aB1c2D"));
+    one.write("c", "c1");
+
+    let status = one.status();
+    assert_eq!((status.pending, status.held.len()), (1, 1));
+    let report = one.run();
+    assert_eq!(report.pushed, ["c"]);
+    assert_eq!(report.skipped.len(), 1);
+    assert!(report.skipped[0].secret && report.skipped[0].reason.contains("SKILL.md:1"));
+    // The old content stays in the backup, and the key is nowhere.
+    assert_eq!(git_in(remote.path(), &["show", "main:skills/a/SKILL.md"]), "a1");
+
+    allow(&one.app, "a").unwrap();
+    assert!(!one.app.setting("backup_allowed_secrets").unwrap().unwrap().contains("ghp_"));
+    assert_eq!((one.status().pending, one.status().held.len()), (1, 0));
+    assert_eq!(one.run().pushed, ["a"]);
+
+    // Another kind of secret is asked about again.
+    one.write("a", &format!("{}\nnpm_q7Zt2Lm9Xc4Vb8Nk1Rw6Ys3Pd5Hf0JgaB1c2", key("aB1c2D")));
+    assert_eq!(one.status().held.len(), 1);
+    assert_eq!(allow(&one.app, "nope").unwrap_err().code, Code::NotFound);
+}

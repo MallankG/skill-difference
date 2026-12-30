@@ -7,8 +7,10 @@ use std::path::{Path, PathBuf};
 use clap::{Subcommand, ValueEnum};
 use serde_json::{Value, json};
 use skill_difference::error::{Error, Result};
+use skill_difference::library;
 
 use super::find::{self, all_skills, ids};
+use super::get::found_skills;
 use super::show::{joined, lines, or_none, problem, text};
 use super::{Agree, How, Session, Where};
 
@@ -87,6 +89,15 @@ fn named(session: &Session, ids: &Value) -> Result<String> {
     }))
 }
 
+pub fn activity(session: &Session, limit: u32) -> Result<()> {
+    let answer = session.call("activity.list", json!({ "limit": limit }))?;
+    let list = lines(&answer, |one| {
+        format!("{}  {}  {}", text(&one["at"]), text(&one["action"]), text(&one["detail"]))
+    });
+    session.print(&answer, or_none(list, "Nothing happened yet."));
+    Ok(())
+}
+
 /// Everything that needs attention, in one place.
 pub fn doctor(session: &Session) -> Result<()> {
     let list = session.call("skills.list", json!({}))?;
@@ -126,11 +137,49 @@ pub fn doctor(session: &Session) -> Result<()> {
         problems.push(json!({ "kind": "backup_conflict", "message": message }));
     }
 
-    let answer = Value::Array(problems);
-    let list = lines(&answer, |one| {
-        format!("{}\n    {}", text(&one["message"]), text(&one["path"])).trim_end().to_string()
-    });
-    session.print(&answer, or_none(list, "Everything looks fine."));
+    // One line for each folder, because a tool that left can leave hundreds.
+    let mut links: BTreeMap<PathBuf, usize> = BTreeMap::new();
+    let mut parts = Vec::new();
+    for one in &problems {
+        let path = text(&one["path"]);
+        if one["kind"] == "broken_link" {
+            let folder = Path::new(&path).parent().unwrap_or(Path::new("")).to_path_buf();
+            *links.entry(folder).or_default() += 1;
+        } else {
+            parts.push(format!("{}\n    {path}", text(&one["message"])).trim_end().to_string());
+        }
+    }
+    if !links.is_empty() {
+        parts.push(format!(
+            "{} links lead nowhere. Remove them with: skill-difference clean-links",
+            links.values().sum::<usize>()
+        ));
+        parts.extend(
+            links.iter().map(|(folder, count)| format!("{count:>6}  {}", folder.display())),
+        );
+    }
+    session.print(&Value::Array(problems), or_none(parts.join("\n"), "Everything looks fine."));
+    Ok(())
+}
+
+pub fn clean_links(session: &Session, dry_run: bool) -> Result<()> {
+    let paths = library::broken_links(&session.app)?;
+    if dry_run {
+        let list = lines(&json!(paths), |path| format!("  {}", text(path)));
+        let answer = json!({ "dry_run": true, "paths": paths });
+        let message = match paths.len() {
+            0 => "There are no broken links.".to_string(),
+            count => format!("Would remove {count} links that lead nowhere:\n{list}"),
+        };
+        session.print(&answer, message);
+        return Ok(());
+    }
+    let answer = session.call("skills.remove_broken_links", json!({}))?;
+    let message = format!(
+        "Removed {} links that led nowhere. Bring them back with: skill-difference undo",
+        text(&answer["count"])
+    );
+    session.print(&answer, message);
     Ok(())
 }
 
@@ -274,6 +323,8 @@ pub enum ProjectAction {
     },
     /// Look for projects inside a folder
     Find { folder: PathBuf },
+    /// Suggest skills that fit what a project is made with
+    Ideas { project: String },
     /// Forget a project. Its files stay
     Remove { project: String },
     /// Copy a project's skill into the library
@@ -316,6 +367,19 @@ pub fn projects(session: &Session, action: Option<ProjectAction>) -> Result<()> 
             let answer = session.call("projects.find", json!({ "folder": full_path(&folder)? }))?;
             let list = lines(&answer["paths"], text);
             (answer, or_none(list, "No new projects there."))
+        }
+        Some(ProjectAction::Ideas { project }) => {
+            let id = find::project_id(session, &project)?;
+            let answer = session.call("projects.ideas", json!({ "id": id }))?;
+            let uses = lines(&answer["uses"], |one| {
+                format!("  {} ({})", text(&one["name"]), text(&one["file"]))
+            });
+            let list = if uses.is_empty() {
+                "Found no file that says what this project is made with.".to_string()
+            } else {
+                format!("This project uses:\n{uses}\n\n{}", found_skills(&answer))
+            };
+            (answer, list)
         }
         Some(ProjectAction::Remove { project }) => {
             let id = find::project_id(session, &project)?;
@@ -553,6 +617,8 @@ pub enum BackupAction {
     Disconnect,
     /// Send and get changes now
     Run,
+    /// Back up a skill although something in it looks like a password
+    Allow { slug: String },
     /// Decide about a skill that changed on two computers
     Resolve {
         slug: String,
@@ -590,6 +656,10 @@ pub fn backup(session: &Session, action: Option<BackupAction>) -> Result<()> {
             let answer = session.call("backup.run", json!({}))?;
             let message = backup_report(&answer);
             (answer, message)
+        }
+        Some(BackupAction::Allow { slug }) => {
+            let answer = session.call("backup.allow", json!({ "slug": slug }))?;
+            (answer, format!("The next backup includes {slug}."))
         }
         Some(BackupAction::Resolve { slug, keep }) => {
             let keep = match keep {
@@ -632,6 +702,10 @@ fn backup_state(status: &Value) -> String {
     }
     for conflict in status["conflicts"].as_array().into_iter().flatten() {
         state.push_str(&format!("\n! {} changed on two computers", text(&conflict["slug"])));
+    }
+    for held in status["held"].as_array().into_iter().flatten() {
+        let (slug, reason) = (text(&held["slug"]), text(&held["reason"]));
+        state.push_str(&format!("\n! {slug} waits. {reason}. If it is fine: backup allow {slug}"));
     }
     state
 }

@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
+use time::OffsetDateTime;
 
 use super::store::SavedLogs;
 use super::{Kind, Use, seconds};
@@ -67,6 +68,8 @@ pub struct Collected {
     pub logs: Vec<SavedLog>,
     /// The oldest time we came across.
     pub earliest: Option<i64>,
+    /// When the log that waited longest was last written to.
+    pub oldest_log: Option<i64>,
 }
 
 impl Collected {
@@ -93,6 +96,9 @@ pub fn read(home: &Path, format: &Format, saved: &mut SavedLogs) -> Collected {
     }
     paths.sort();
     for path in paths {
+        if let Some(at) = written_at(&path) {
+            collected.oldest_log = Some(collected.oldest_log.map_or(at, |oldest| oldest.min(at)));
+        }
         // One damaged or locked log must not stop the others.
         if let Ok(log) = read_log(&path, format, saved, &mut collected) {
             collected.found = true;
@@ -100,6 +106,11 @@ pub fn read(home: &Path, format: &Format, saved: &mut SavedLogs) -> Collected {
         }
     }
     collected
+}
+
+fn written_at(path: &Path) -> Option<i64> {
+    let at = fs::metadata(path).ok()?.modified().ok()?;
+    Some(OffsetDateTime::from(at).unix_timestamp())
 }
 
 fn find_logs(folder: &Path, logs: &mut Vec<PathBuf>, incomplete: &mut bool) {

@@ -25,6 +25,9 @@ pub enum Problem {
     InvalidHeader(String),
     MissingName,
     MissingDescription,
+    /// Something that looks like a password or key. Holds the place, never the
+    /// secret.
+    Secret(String),
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]

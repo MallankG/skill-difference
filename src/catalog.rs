@@ -17,6 +17,7 @@ use crate::error::{Error, Result};
 use crate::files;
 use crate::insights::Cost;
 use crate::library::{self, Deployment, LibrarySkill, Mode, Source, Version};
+use crate::market::MarketSkill;
 use crate::metadata::Problem;
 use crate::organize::{self, Label, presets};
 use crate::parked::{self, Kind, Parked};
@@ -259,6 +260,19 @@ impl Catalog {
         let on = self.entries.into_iter().filter(|entry| entry.off_id.is_none());
         on.map(|entry| entry.skill).collect()
     }
+
+    /// The id of the library skill that came from the same place as a skill on
+    /// skills.sh.
+    pub fn installed_from(&self, skill: &MarketSkill) -> Option<String> {
+        let folder = skill.id.rsplit('/').next()?;
+        let is_same = |known: &&LibrarySkill| {
+            let url = known.source.url.as_deref().unwrap_or_default().trim_end_matches(".git");
+            let last = known.source.subpath.as_deref().and_then(|path| path.rsplit('/').next());
+            url.to_lowercase().ends_with(&format!("/{}", skill.source.to_lowercase()))
+                && (last == Some(folder) || known.slug == folder)
+        };
+        self.library.values().find(is_same).map(|known| library::library_id(&known.slug))
+    }
 }
 
 /// Everything the skill list shows.
@@ -305,7 +319,7 @@ struct Extras {
     labels: BTreeMap<String, Label>,
     /// Preset ids by library skill.
     presets: HashMap<String, Vec<String>>,
-    usage: BTreeMap<String, SkillUsage>,
+    usage: usage::Summary,
 }
 
 impl Extras {
@@ -321,7 +335,8 @@ impl Extras {
 
     fn row(&self, app: &App, entry: Entry, library: &HashMap<String, LibrarySkill>) -> SkillRow {
         let facts = app.facts.get(&entry.folder, &entry.skill);
-        let Entry { skill, slug, off_id, .. } = entry;
+        let Entry { mut skill, slug, off_id, .. } = entry;
+        skill.problems.extend(facts.secrets.into_iter().map(Problem::Secret));
         let library = slug.as_ref().and_then(|slug| library.get(slug));
         let used = usage::usage_of(&skill, &self.usage);
         SkillRow {

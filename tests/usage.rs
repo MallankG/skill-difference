@@ -8,6 +8,7 @@ use rusqlite::Connection;
 use serde_json::{Value, json};
 use skill_difference::agents::built_in;
 use skill_difference::app::App;
+use skill_difference::metadata::Problem;
 use skill_difference::scan::scan;
 use skill_difference::usage::{self, By, Quality, SkillUsage};
 use tempfile::TempDir;
@@ -57,7 +58,13 @@ impl Home {
     }
 
     fn saved(&self, name: &str) -> SkillUsage {
-        usage::summary(&self.app).unwrap().remove(name).unwrap_or_default()
+        let found = usage::summary(&self.app).unwrap().remove(name).unwrap_or_default();
+        SkillUsage {
+            runs: found.iter().map(|usage| usage.runs).sum(),
+            runs_30d: found.iter().map(|usage| usage.runs_30d).sum(),
+            last_at: found.iter().filter_map(|usage| usage.last_at.clone()).max(),
+            agents: found.into_iter().flat_map(|usage| usage.agents).collect(),
+        }
     }
 }
 
@@ -281,7 +288,7 @@ fn codex_counts_commands_that_open_a_skill() {
     let summary = usage::summary(&home.app).unwrap();
     let names: Vec<_> = summary.keys().map(String::as_str).collect();
     assert_eq!(names, ["asked", "js", "pdf", "shell", "win"]);
-    assert!(summary.values().all(|usage| usage.runs == 1));
+    assert!(summary.values().all(|usage| usage.len() == 1 && usage[0].runs == 1));
     assert_eq!(usage::chart(&home.app, 7, By::Project).unwrap()[0].key, "/codex-work");
 }
 
@@ -457,6 +464,46 @@ fn names_in_logs_match_skills_by_name_folder_and_plugin() {
     };
     assert_eq!(runs("header-name"), 2);
     assert_eq!(runs("review"), 1);
+}
+
+#[test]
+fn a_run_belongs_to_the_skill_its_agent_can_use() {
+    let home = Home::new();
+    home.add_skill(".claude/skills/pdf", "pdf");
+    home.add_skill(".cursor/skills/pdf", "pdf");
+    home.write(SESSION, &lines(&[skill_call("t1", "pdf")]));
+    usage::refresh(&home.app).unwrap();
+    let summary = usage::summary(&home.app).unwrap();
+    let mut skills = scan(&home.app.home, &built_in()).skills;
+    let runs = |skill: &_| usage::usage_of(skill, &summary).runs;
+    for skill in &skills {
+        assert_eq!(runs(skill), i64::from(skill.agents == ["claude-code"]), "{:?}", skill.agents);
+    }
+    skills[0].problems = vec![Problem::BrokenLink];
+    skills[0].agents = vec!["claude-code".into()];
+    assert_eq!(runs(&skills[0]), 0);
+}
+
+/// Claude Code deletes the oldest logs first.
+#[test]
+fn an_old_log_proves_that_nothing_newer_was_deleted() {
+    let home = Home::new();
+    let mut old = skill_call("t1", "pdf");
+    old["timestamp"] = json!(days_ago(90));
+    home.write(SESSION, &lines(&[old]));
+    let since = || {
+        let since = home.app.setting("usage_since:claude-code").unwrap().unwrap();
+        let since = OffsetDateTime::parse(&since, &Rfc3339).unwrap();
+        (OffsetDateTime::now_utc() - since).whole_days()
+    };
+    // The file was written just now, so older ones may have been deleted.
+    usage::refresh(&home.app).unwrap();
+    assert_eq!(since(), 30);
+
+    let log = OpenOptions::new().append(true).open(home.path(SESSION)).unwrap();
+    log.set_modified((OffsetDateTime::now_utc() - Duration::days(80)).into()).unwrap();
+    usage::refresh(&home.app).unwrap();
+    assert_eq!(since(), 80);
 }
 
 #[test]

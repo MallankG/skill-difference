@@ -9,7 +9,7 @@ use crate::error::Result;
 use crate::library::{self, Confirm, Mode, Target};
 use crate::organize::{self, LabelChange};
 use crate::parked::{self, Kind};
-use crate::{agents, catalog, system};
+use crate::{agents, catalog, create, system};
 
 pub fn list(app: &App, _: Nothing) -> Result<Value> {
     answer(catalog::list(app)?)
@@ -32,6 +32,20 @@ pub fn read_file(app: &App, body: ReadFile) -> Result<Value> {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+pub struct Create {
+    name: String,
+    description: String,
+    #[serde(default)]
+    targets: Vec<Target>,
+}
+
+pub fn create(app: &App, body: Create) -> Result<Value> {
+    let slug = create::create(app, &body.name, &body.description, &body.targets)?;
+    Ok(json!({ "slug": slug }))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Edit {
     id: String,
     path: String,
@@ -43,6 +57,11 @@ pub fn edit(app: &App, body: Edit) -> Result<Value> {
     let (content_hash, kept_copies) =
         library::edit_file(app, &body.id, &body.path, &body.text, &body.expected_hash)?;
     Ok(json!({ "content_hash": content_hash, "kept_copies": kept_copies }))
+}
+
+pub fn remove_broken_links(app: &App, _: Nothing) -> Result<Value> {
+    let parked = library::remove_broken_links(app)?;
+    Ok(json!({ "undo_id": parked.id, "count": parked.items.len() }))
 }
 
 #[derive(Deserialize)]
