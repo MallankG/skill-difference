@@ -454,6 +454,15 @@
   .found-facts { @apply mt-1 gap-x-3 gap-y-1 text-[0.8125rem]; }
   .results-head { @apply mb-3 flex flex-wrap items-start justify-between gap-3; }
   .clamp { @apply line-clamp-2; }
+  .use-cases { @apply mb-5 flex flex-wrap gap-1.5; }
+  .use-cases a { @apply rounded-md border bg-background px-2.5 py-1 text-[0.8125rem] font-medium shadow-xs outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:bg-input/30; }
+  .use-cases a[aria-current] { @apply border-primary bg-primary text-primary-foreground; }
+  .columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(24rem, 100%), 1fr)); gap: 1rem; align-items: start; }
+  .columns > .panel { margin: 0; }
+  .by-use { @apply mt-6; }
+  .by-use + .muted { margin-bottom: 1rem; }
+  .rank { @apply w-5 flex-none text-right text-sm text-muted-foreground tabular-nums; }
+  .reads { @apply grid list-disc gap-1 pl-5; }
   .not-in-list { @apply block text-xs font-normal; }
   .broken-folder { flex: 1; min-width: 0; }
   .broken-folder > summary { cursor: pointer; }
@@ -602,6 +611,8 @@
     .lines > li > div { flex-basis: 60%; }
     .market > li > div { flex-basis: 100%; }
     .market-installs { margin-right: auto; }
+    .market > li:has(> .rank) { flex-wrap: nowrap; align-items: flex-start; }
+    .market > li:has(> .rank) > div { flex-basis: 0; }
     .selection-bar { gap: 0.375rem; }
     body:has(.selection-bar) .toasts { bottom: 9.5rem; }
     .totals td:last-child { display: none; }

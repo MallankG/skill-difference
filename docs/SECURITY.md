@@ -54,6 +54,21 @@ This page says what Skill Difference protects, from whom, how, and where the pro
 | The page shows skill text as text, never as HTML, and loads no images | `ui/src/lib/markdown.ts` |
 | The browser is told to run only our script and to load nothing from other sites. Styles need to come from our file, or carry a random word that is new for each page load | `src/server.rs` |
 
+### It looks only where it has to
+
+| Place | When |
+| --- | --- |
+| The skill folders of your agents, whether an agent's own folder exists, and Claude Code's list of plugins with the line in its settings that says which are on | Always. An agent you switch off is left out |
+| Folders and projects you added | Always |
+| Folders that a link in one of these leads to | Always |
+| The settings files of agents that hold MCP servers | When you open that page or use `mcp` |
+| The logs of Claude Code, Codex, OpenCode and Pi | Only after you say yes. They hold your conversations |
+| Files such as `package.json` in a project | When you ask for ideas for it |
+| Folders below one you choose | When you press "Find projects". It looks at names only, and leaves out hidden folders |
+| `~/.skill-difference/` | Always. It is our own |
+
+`tests/reads.rs` watches on Linux which files the program opens, and fails when it touches a document, a key or a log without a yes.
+
 ### Private things stay private
 
 | Rule | Where |
@@ -70,7 +85,7 @@ This page says what Skill Difference protects, from whom, how, and where the pro
 
 There are no analytics. Skill Difference connects to these computers:
 
-- **skills.sh**, when you search or browse there. A search sends its important words. Ideas for a project send the names of known tools, such as "react", found in files like `package.json`. Nothing else from the project is sent
+- **skills.sh**, when you search or open Discover. A search sends its important words. Ideas for a project send the names of known tools, such as "react", found in files like `package.json`. Nothing else from the project is sent
 - **the repository's server**, when you install, check for updates, update or back up
 - **api.github.com**, when you search, for the stars and the last change of at most six repositories that were found
 - **api.github.com**, at most once a day, to see whether there is a newer Skill Difference. This is the only connection you did not ask for. It never installs anything, and it stops when update checks are switched off in Settings

@@ -11,6 +11,7 @@ import { startRouter, useRoute } from "./router.ts";
 import { AgentsScreen } from "./screens/agents.tsx";
 import { BackupScreen } from "./screens/backup.tsx";
 import { CleanupScreen } from "./screens/cleanup.tsx";
+import { DiscoverScreen } from "./screens/discover.tsx";
 import { InstallScreen } from "./screens/install.tsx";
 import { McpScreen } from "./screens/mcp.tsx";
 import { PresetsScreen } from "./screens/presets.tsx";
@@ -118,7 +119,7 @@ function Navigation({ screen, onChoose }: { screen: string; onChoose?: () => voi
   const skills = useStore((state) => state.skills) ?? [];
   const version = useStore((state) => state.info?.version);
   const updates = skills.filter(hasUpdate).length;
-  const groups = [SCREENS.slice(0, 3), SCREENS.slice(3, 7), SCREENS.slice(7)];
+  const groups = [SCREENS.slice(0, 4), SCREENS.slice(4, 8), SCREENS.slice(8)];
   const mac = /Mac|iPhone|iPad/.test(navigator.platform);
   return (
     <nav className="flex h-full flex-col gap-1 overflow-y-auto p-3" aria-label={t.common.menu}>
@@ -160,7 +161,8 @@ function Screen({ parts }: { parts: string[] }) {
   const [screen, second, third, ...rest] = parts;
   switch (screen) {
     case "cleanup": return <CleanupScreen part={second} />;
-    case "install": return <InstallScreen key={second === "ideas" ? third : ""} project={second === "ideas" ? third : undefined} />;
+    case "discover": return <DiscoverScreen useCase={second} />;
+    case "install": return <InstallScreen key={`${second} ${third}`} project={second === "ideas" ? third : undefined} from={second === "look" ? third : undefined} />;
     case "agents": return <AgentsScreen id={second} />;
     case "presets": return <PresetsScreen />;
     case "projects": return <ProjectsScreen />;

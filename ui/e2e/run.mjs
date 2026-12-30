@@ -8,10 +8,10 @@ const only = process.env.ONLY;
 let failed = 0;
 let passed = 0;
 
-async function check(name, run, { size, reads = false, ...options } = {}) {
+async function check(name, run, { size, reads = false, env, ...options } = {}) {
   if ((only && !name.includes(only)) || (process.env.BASE_URL && !reads)) return;
   // Each test starts from the same skills.
-  const app = await open({ port: 4182 });
+  const app = await open({ port: 4182, ...(env ? { env } : {}) });
   const page = await app.newPage(size, options);
   page.setDefaultTimeout(5000);
   try {
@@ -63,7 +63,7 @@ await check("search with / and move to the list with the arrow keys", async (pag
 }, { reads: true });
 
 await check("every screen opens", async (page) => {
-  for (const screen of ["cleanup", "cleanup/duplicates", "cleanup/problems", "cleanup/cost", "install", "agents", "presets", "projects", "usage", "mcp", "trash", "trash/activity", "backup", "settings"]) {
+  for (const screen of ["cleanup", "cleanup/duplicates", "cleanup/problems", "cleanup/cost", "discover", "discover/design", "install", "agents", "presets", "projects", "usage", "mcp", "trash", "trash/activity", "backup", "settings"]) {
     await to(page, screen);
     await page.locator("main h1").first().waitFor();
     await page.waitForFunction(() => !document.querySelector("main .loading"), null, { timeout: 15000 });
@@ -78,7 +78,7 @@ await check("no screen scrolls sideways at 360 px, in any language or text size"
     const sizes = page.locator(".choice").nth(1).getByRole("radio");
     await sizes.nth(["small", "medium", "large", "extra_large"].indexOf(size)).click();
     await page.waitForTimeout(150);
-    for (const screen of ["skills", "skills/lib%3Afrontend-design", "skills/lib%3Awebapp-testing/updates", "cleanup/unused", "cleanup/duplicates", "cleanup/problems", "cleanup/cost", "install", "install/ideas/p1", "agents", "agents/claude-code", "presets", "projects", "usage", "mcp", "trash/activity", "backup", "settings"]) {
+    for (const screen of ["skills", "skills/lib%3Afrontend-design", "skills/lib%3Awebapp-testing/updates", "cleanup/unused", "cleanup/duplicates", "cleanup/problems", "cleanup/cost", "discover", "discover/design", "install", "install/ideas/p1", "agents", "agents/claude-code", "presets", "projects", "usage", "mcp", "trash/activity", "backup", "settings"]) {
       await to(page, screen);
       await page.waitForTimeout(120);
       const wide = await page.evaluate(() => [...document.querySelectorAll("body, main, main .scroll")].some((element) => element.scrollWidth > element.clientWidth + 1));
@@ -288,6 +288,48 @@ await check("find by need: your own first, then facts about the others", async (
   await dialog.getByRole("button", { name: "Create skill" }).click();
   await toast(page, "Created zebra-facts");
   await page.locator(".detail h2", { hasText: "zebra-facts" }).waitFor();
+});
+
+await check("discover: trending, one use, and a look inside", async (page) => {
+  await to(page, "discover");
+  await page.getByRole("heading", { name: "Trending now" }).waitFor();
+  await page.getByRole("button", { name: "See all: Design" }).click();
+  await page.locator(".use-cases [aria-current]", { hasText: "Design" }).waitFor();
+  await page.locator(".market li").first().waitFor();
+  await page.getByRole("button", { name: /^Look inside / }).first().click();
+  await page.locator(".preview-item").first().waitFor();
+  await button(page, "Back").first().click();
+  await page.locator("h1", { hasText: "Discover" }).waitFor();
+});
+
+await check("logs are read only after a yes", async (page) => {
+  const asked = [];
+  page.on("request", (request) => asked.push(request.url().split("/api/")[1]));
+  await page.reload();
+  await page.getByText("Count how often you use each skill?").waitFor();
+  await page.waitForLoadState("networkidle");
+  assert.ok(!asked.includes("usage.refresh"), "read without asking");
+  await button(page, "No, do not read them").click();
+  await page.getByText("Count how often you use each skill?").waitFor({ state: "detached" });
+  await to(page, "usage");
+  await page.getByText("Uses are not counted").waitFor();
+  await button(page, "Yes, count uses").click();
+  await page.getByText("Runs each week").waitFor();
+  assert.ok(asked.includes("usage.refresh"));
+}, { env: { MOCK_READ_LOGS: "ask" } });
+
+await check("folders to look in", async (page) => {
+  await to(page, "settings");
+  await page.getByLabel("Look in").fill("~/my-skills");
+  await button(page, "Add folder").click();
+  await toast(page, "Now also looking in ~/my-skills");
+  await page.locator(".lines", { hasText: "~/my-skills" }).getByRole("button", { name: /^Remove my-skills/ }).click();
+  await toast(page, "No longer looking in");
+  await undo(page);
+  await page.locator(".lines", { hasText: "~/my-skills" }).waitFor();
+  await button(page, "Delete all counts").click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Delete all counts" }).click();
+  await toast(page, "Deleted all counts");
 });
 
 await check("ideas for a project", async (page) => {

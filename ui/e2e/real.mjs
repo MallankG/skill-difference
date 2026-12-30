@@ -78,6 +78,14 @@ const question = page.getByRole("alertdialog");
 
 await page.goto(app.address);
 
+await step("logs are read only after a yes", async () => {
+  await page.getByText("Count how often you use each skill?").waitFor();
+  const before = JSON.parse(await cli("list"));
+  assert.ok(before.skills.every((skill) => skill.usage.quality === "none" && skill.usage.runs === 0));
+  await button("Yes, count uses").click();
+  await page.getByText("Count how often you use each skill?").waitFor({ state: "detached" });
+});
+
 await step("the list shows every skill", async () => {
   await page.waitForSelector(".row");
   const list = JSON.parse(await cli("list"));

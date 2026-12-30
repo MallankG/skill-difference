@@ -2,12 +2,12 @@
 // and a look inside before anything is installed.
 
 import { useEffect, useRef, useState } from "react";
-import { call, type Finding, type MarketSkill, type Preview, type PreviewSkill } from "../api.ts";
+import { call, type Finding, type Preview, type PreviewSkill } from "../api.ts";
 import { detect } from "../lib/detect.ts";
 import { sourceKey } from "../lib/filter.ts";
-import { bytes, compact, list } from "../lib/format.ts";
+import { bytes, list } from "../lib/format.ts";
 import { AgentPicker, usePicked } from "../parts/agent-picker.tsx";
-import { Button, Check, Choice, Empty, Findings, Head, Loaded, Loading, Note, Section } from "../parts/basics.tsx";
+import { Button, Check, Empty, Findings, Head, Loaded, Loading, Note, Section } from "../parts/basics.tsx";
 import { FoundSkills } from "../parts/found.tsx";
 import { Icon } from "../parts/icons.tsx";
 import { go } from "../router.ts";
@@ -16,12 +16,11 @@ import { t } from "../text/index.ts";
 import { Badge } from "../ui/badge.tsx";
 import { Input } from "../ui/input.tsx";
 
-type Board = "hot" | "trending" | "all";
-
 const EXAMPLES = { test: "test a web app", review: "code review", slides: "make slides", notes: "release notes" };
 
-/** `project` asks for ideas for that project instead of a search. */
-export function InstallScreen({ project }: { project?: string | undefined }) {
+/** `project` asks for ideas for that project instead of a search. `from` looks
+    inside a skill at once, and leads back to Discover. */
+export function InstallScreen({ project, from }: { project?: string | undefined; from?: string | undefined }) {
   const [text, setText] = useState("");
   const [preview, setPreview] = useState<Preview | null>(null);
   const [looking, setLooking] = useState<string | null>(null);
@@ -38,7 +37,10 @@ export function InstallScreen({ project }: { project?: string | undefined }) {
     if (open.current) call("install.cancel", { preview_id: open.current }).catch(() => {});
     open.current = null;
   };
-  useEffect(() => cancel, []);
+  useEffect(() => {
+    if (from) void look(from);
+    return cancel;
+  }, []);
 
   const look = async (from: string) => {
     cancel();
@@ -70,6 +72,7 @@ export function InstallScreen({ project }: { project?: string | undefined }) {
   };
   const back = () => {
     cancel();
+    if (from) return go("discover");
     setPreview(null);
     setLooking(null);
   };
@@ -132,7 +135,7 @@ export function InstallScreen({ project }: { project?: string | undefined }) {
               setQuery("");
               setText("");
             }} />
-          ) : <Market onLook={look} />}
+          ) : <p className="mt-4"><Button icon="discover" onClick={() => go("discover")}>{t.discover.fromInstall}</Button></p>}
         </>
       )}
     </div>
@@ -219,40 +222,6 @@ function IdeasFor({ id, onLook }: { id: string; onLook: (from: string) => Promis
         </Loaded>
       )}
     </>
-  );
-}
-
-function Market({ onLook }: { onLook: (from: string) => Promise<void> }) {
-  const [board, setBoard] = useState<Board>("hot");
-  const { data, error, loading, reload } = useLoad<MarketSkill[]>(() => call("market.board", { board }), [board]);
-  return (
-    <Section
-      flush={!loading && error === null && data !== null && data.length > 0}
-      title="skills.sh"
-      actions={(
-        <Choice label={t.install.board} value={board} onChange={(value) => setBoard(value as Board)}
-          options={(["hot", "trending", "all"] as const).map((value) => ({ value, label: t.install.boards[value] }))} />
-      )}
-    >
-      {loading ? <Loading /> : (
-        <Loaded data={data} error={error} retry={reload}>
-          {(skills) => skills.length === 0 ? <Empty title={t.install.noResults} text={t.install.noResultsText} /> : (
-            <ol className="lines market">
-              {skills.map((skill) => (
-                <li key={skill.id}>
-                  <div>
-                    <strong>{skill.name}</strong>
-                    <span className="muted">{skill.source}</span>
-                  </div>
-                  <span className="market-installs muted">{t.install.installs(skill.installs, compact(skill.installs))}</span>
-                  <Button small label={t.install.lookAt(skill.name)} onClick={() => onLook(skill.from)}>{t.install.look}</Button>
-                </li>
-              ))}
-            </ol>
-          )}
-        </Loaded>
-      )}
-    </Section>
   );
 }
 

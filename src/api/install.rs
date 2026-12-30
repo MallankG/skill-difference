@@ -8,7 +8,7 @@ use crate::app::App;
 use crate::error::Result;
 use crate::library::{self, Mode, Source, Target};
 use crate::sources::{self, Choice};
-use crate::{agent_skill, finder, market, service, updates};
+use crate::{agent_skill, discover, finder, market, service, updates};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -70,6 +70,14 @@ pub struct Need {
 
 pub fn find(app: &App, body: Need) -> Result<Value> {
     answer(finder::find(app, &body.need)?)
+}
+
+pub fn trends(app: &App, _: Nothing) -> Result<Value> {
+    answer(discover::trends(app)?)
+}
+
+pub fn use_case(app: &App, body: Id) -> Result<Value> {
+    answer(discover::use_case(app, &body.id)?)
 }
 
 #[derive(Deserialize)]

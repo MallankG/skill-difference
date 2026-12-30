@@ -15,7 +15,7 @@ import { Kbd } from "./ui/input.tsx";
 type Entry = { id: string; label: string; about?: string; icon: IconName; run: () => unknown };
 
 export const SCREENS = [
-  ["skills", "skills"], ["cleanup", "broom"], ["install", "install"],
+  ["skills", "skills"], ["cleanup", "broom"], ["discover", "discover"], ["install", "install"],
   ["agents", "agents"], ["presets", "presets"], ["projects", "projects"], ["mcp", "mcp"],
   ["usage", "usage"], ["trash", "trash"], ["backup", "backup"], ["settings", "settings"],
 ] as const;

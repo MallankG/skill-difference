@@ -6,6 +6,7 @@ import { day, number, weekOf, weeksBetween } from "../lib/format.ts";
 import { isBroken } from "../lib/filter.ts";
 import { niceMax } from "../lib/parse.ts";
 import { Button, Choice, Empty, Field, Group, Head, Loaded, Section, Select } from "../parts/basics.tsx";
+import { AskLogs, LogsOff } from "../parts/logs.tsx";
 import { useWidth } from "../parts/virtual.tsx";
 import { change, useLoad, useStore } from "../store.ts";
 import { t } from "../text/index.ts";
@@ -14,6 +15,17 @@ import { skillHref } from "./skills.tsx";
 type By = "skill" | "agent" | "project";
 
 export function UsageScreen() {
+  const allowed = useStore((state) => state.settings?.read_logs);
+  if (allowed) return <Counts />;
+  return (
+    <div className="scroll page" data-scroll>
+      <Head title={t.nav.usage} about={t.usage.about} />
+      {allowed === false ? <LogsOff /> : <AskLogs />}
+    </div>
+  );
+}
+
+function Counts() {
   const [days, setDays] = useState(90);
   const [by, setBy] = useState<By>("skill");
   const [only, setOnly] = useState<string | null>(null);

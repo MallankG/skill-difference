@@ -164,3 +164,27 @@ fn one_word_alone_is_always_searched() {
     assert_eq!(super::words::important("Tools"), ["tools"]);
     assert!(super::words::important("help me").is_empty());
 }
+
+/// What skills.sh answered on a real computer, with "app" everywhere.
+#[test]
+fn a_common_word_does_not_decide_the_order() {
+    let (_home, app) = app();
+    let web = Pretend {
+        skills: vec![
+            market("someone/visual", "react-native-test-visually-app", 17),
+            market("azure/skills", "app-onboard", 543_063),
+            market("anthropics/skills", "webapp-testing", 246_948),
+            market("vercel-labs/agent-skills", "vercel-react-best-practices", 1_027_952),
+            market("a/pack", "react-testing", 9_000),
+            market("a/pack", "react-testing", 8_000),
+        ],
+        ..Pretend::default()
+    };
+    let found = find_with(&app, &web, "test my react app").unwrap();
+    let order = names(&found.skills);
+    assert_eq!(order[0], "react-testing");
+    assert_eq!(order.iter().filter(|name| **name == "react-testing").count(), 1);
+    let at = |name: &str| order.iter().position(|one| *one == name).unwrap_or(usize::MAX);
+    assert!(at("webapp-testing") < at("react-native-test-visually-app"), "{order:?}");
+    assert!(at("react-native-test-visually-app") < at("app-onboard"), "{order:?}");
+}

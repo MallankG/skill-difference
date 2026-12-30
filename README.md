@@ -90,10 +90,12 @@ This starts a small server that only your computer can reach, and opens the page
 
 - **One list of all skills,** with a mark for each agent: linked, own copy, different version, from a plugin, or switched off.
 - **Install once, use everywhere.** The original is in your library and the agents get a link to it. Where links do not work, they get a copy.
-- **Find a skill by need.** Say what you want to do. The skills you already have come first, then the ones of [skills.sh](https://skills.sh) with facts that help you choose: installs, stars, who publishes it, and whether somebody still looks after it. A project can also get ideas that fit what it is made with.
+- **See what is trending** on [skills.sh](https://skills.sh), for everything or for one use: development, design, marketing, writing, data and more.
+- **Find a skill by need.** Say what you want to do. The skills you already have come first, then the ones of skills.sh with facts that help you choose: installs, stars, who publishes it, and whether somebody still looks after it. A project can also get ideas that fit what it is made with.
+- **Use your own folders.** Choose where your skills are stored, and add folders to look in.
 - **Write your own** from a short template.
 - **Updates you can read.** See each changed line first. An update that would replace your own edits asks before it does.
-- **Usage counts.** They are exact for Claude Code and OpenCode, and an estimate for Codex and Pi. Other agents keep no log that we can read.
+- **Usage counts,** if you allow it. They are exact for Claude Code and OpenCode, and an estimate for Codex and Pi. Other agents keep no log that we can read.
 - **Clean up** unused and doubled skills and broken links, and see about how much of the agent's memory each skill takes.
 - **A safety check** before each install shows scripts and risky commands. It looks for known patterns, so it is a help and [not a guarantee](docs/SECURITY.md#the-safety-check-is-not-a-guarantee).
 - **A check for passwords** in your skills. A skill with one is not backed up until you say so.
@@ -113,7 +115,8 @@ The folders come from [Skills Manager](https://github.com/xingkongliang/skills-m
 
 - There is no account, no tracking and no server of ours.
 - The page can only be opened on your computer, and only with a key that is new at each start.
-- To count uses, the program reads the logs of your agents. It saves the skill's name, the project folder, the day and the count. It never saves text from a conversation.
+- It looks only in the skill folders of your agents, in the folders and projects you add, and in its own data folder. It never searches the rest of your computer. Settings shows the whole list.
+- Counting uses is off until you allow it, because it needs the logs of your agents, and they hold your conversations. If you say yes, it saves the skill's name, the project folder, the day and the count. It never saves text from a conversation.
 - Keys in MCP settings are shown as `••••`.
 - A search sends its important words to skills.sh. Ideas for a project send the names of the tools it uses, never your files. For the best results, GitHub is asked for stars and the last change.
 - The network is also used to talk to the Git repositories you install from or back up to. The background job does this on a schedule, but only after you switch it on.
@@ -137,9 +140,12 @@ Everything important also works in the terminal. Add `--json` to use the answer 
 
 ```sh
 skill-difference list              # all skills, and who has them
+skill-difference trending design
 skill-difference find "test my React app"
 skill-difference install owner/repo
 skill-difference new my-skill -d "Use when ..."
+skill-difference folders add ~/my-skills
+skill-difference logs allow        # count uses from the logs of your agents
 skill-difference unused
 skill-difference clean-links       # remove links that lead nowhere
 skill-difference --help            # all commands

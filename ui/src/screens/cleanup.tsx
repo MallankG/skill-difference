@@ -9,6 +9,7 @@ import { compareSkills, isBroken } from "../lib/filter.ts";
 import { ago, bytes, day, list, number } from "../lib/format.ts";
 import { Badges, problemText, skillHref } from "./skills.tsx";
 import { Button, Check, Empty, Field, Head, Loaded, Loading, Note, Path, Section, Select, Tabs } from "../parts/basics.tsx";
+import { AskLogs, LogsOff } from "../parts/logs.tsx";
 import { DiffView } from "../parts/diff-view.tsx";
 import { Marks, useCodes } from "../parts/marks.tsx";
 import { VirtualList } from "../parts/virtual.tsx";
@@ -124,12 +125,14 @@ function TidyList(props: { rows: SkillRow[]; value: (skill: SkillRow) => ReactNo
 const tidyHeight = () => 3.125;
 
 function Unused(props: { ids: string[]; unknown_ids: string[]; tracked_since: string | null; days: number; onDays: (days: number) => void }) {
+  const allowed = useStore((state) => state.settings?.read_logs);
   const rows = useRows(props.ids);
   const unknown = useRows(props.unknown_ids);
   const sorted = useMemo(() => [...rows].sort((a, b) => a.usage.runs - b.usage.runs || a.name.localeCompare(b.name)), [rows]);
   const tracked = props.tracked_since ? Math.floor((Date.now() - Date.parse(props.tracked_since)) / 86_400_000) : 0;
   const isShort = tracked < props.days;
   const none = unknown.length === 0 ? t.cleanup.noUnusedText : props.tracked_since === null ? t.cleanup.nothingKnown : isShort ? t.cleanup.tooShort : t.cleanup.noUnusedText;
+  if (!allowed) return allowed === false ? <LogsOff /> : <AskLogs />;
   return (
     <>
       <div className="lead">

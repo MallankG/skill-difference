@@ -72,6 +72,20 @@ pub fn save(
     Ok(())
 }
 
+/// Forgets every count and every log.
+pub fn clear(app: &App) -> Result<()> {
+    let mut db = app.db();
+    let change = db.transaction()?;
+    change.execute("DELETE FROM usage_daily", [])?;
+    change.execute("DELETE FROM usage_logs", [])?;
+    change.execute(
+        "DELETE FROM settings WHERE key GLOB 'usage_since:*' OR key GLOB 'usage_checked:*'",
+        [],
+    )?;
+    change.commit()?;
+    Ok(())
+}
+
 /// The first day with a use of a skill, in seconds since 1970.
 pub fn first_day(app: &App, agent_id: &str) -> Result<Option<i64>> {
     let sql = "SELECT MIN(day) FROM usage_daily WHERE agent_id = ?1";

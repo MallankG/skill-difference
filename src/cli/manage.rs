@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use clap::{Subcommand, ValueEnum};
 use serde_json::{Value, json};
+use skill_difference::discover;
 use skill_difference::error::{Error, Result};
 use skill_difference::library;
 
@@ -45,15 +46,118 @@ pub fn usage(session: &Session, args: &UsageArgs) -> Result<()> {
     }
     let mut sums: Vec<(String, i64)> = sums.into_iter().collect();
     sums.sort_by_key(|(_, runs)| -runs);
+    let none = if counts_uses(session)? { "No use found in the logs." } else { NO_LOGS };
     let table: Vec<String> = sums.iter().map(|(key, runs)| format!("{runs:>6}  {key}")).collect();
-    session.print(&answer, or_none(table.join("\n"), "No use found in the logs."));
+    session.print(&answer, or_none(table.join("\n"), none));
     Ok(())
+}
+
+pub fn use_cases() -> Vec<&'static str> {
+    discover::USE_CASES.iter().map(|one| one.id).collect()
+}
+
+pub fn trending(session: &Session, use_case: Option<String>) -> Result<()> {
+    let answer = match use_case {
+        Some(id) => session.call("market.use_case", json!({ "id": id }))?,
+        None => session.call("market.trends", json!({}))?,
+    };
+    let row = |skill: &Value| {
+        let installed = if skill["installed_id"].is_null() { "" } else { "  [installed]" };
+        format!("  {}  {} installs{installed}", text(&skill["from"]), skill["installs"])
+    };
+    let part = |title: &str, skills: &Value| {
+        format!("{title}\n{}", or_none(lines(skills, row), "  None."))
+    };
+    let mut parts =
+        vec![part("Trending", &answer["trending"]), part("Most installed", &answer["popular"])];
+    for group in answer["use_cases"].as_array().into_iter().flatten() {
+        parts.push(part(&text(&group["id"]), &group["skills"]));
+    }
+    session.print(&answer, parts.join("\n\n"));
+    Ok(())
+}
+
+#[derive(Subcommand)]
+pub enum FolderAction {
+    /// Also look for skills in this folder. Nothing in it is changed
+    Add { folder: PathBuf },
+    /// Stop looking in a folder. Its files stay
+    Remove { folder: String },
+    /// Keep your skills in this folder. It must be empty, and all skills move
+    Store { folder: PathBuf },
+}
+
+pub fn folders(session: &Session, action: Option<FolderAction>) -> Result<()> {
+    match action {
+        Some(FolderAction::Add { folder }) => {
+            let folder = std::path::absolute(&folder).unwrap_or(folder);
+            session.call("projects.add", json!({ "path": folder, "kind": "linked" }))?;
+        }
+        Some(FolderAction::Remove { folder }) => {
+            let id = find::project_id(session, &folder)?;
+            session.call("projects.remove", json!({ "id": id }))?;
+        }
+        Some(FolderAction::Store { folder }) => {
+            let folder = std::path::absolute(&folder).unwrap_or(folder);
+            session.call("settings.save", json!({ "library_path": folder }))?;
+        }
+        None => {}
+    }
+    let library = session.call("settings.get", json!({}))?["library_path"].clone();
+    let mut look_in = find::items(session.call("projects.list", json!({}))?);
+    look_in.retain(|folder| folder["kind"] == "linked");
+    let paths: Vec<Value> = look_in.iter().map(|folder| folder["path"].clone()).collect();
+    let text = format!(
+        "Skills are stored in {}\n\nAlso looking in:\n{}",
+        text(&library),
+        or_none(
+            lines(&json!(paths), |path| format!("  {}", self::text(path))),
+            "  No other folder."
+        )
+    );
+    session.print(&json!({ "store": library, "look_in": paths }), text);
+    Ok(())
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+pub enum LogsAction {
+    /// Read them from now on
+    Allow,
+    /// Stop reading them
+    Stop,
+    /// Delete all counts
+    Forget,
+}
+
+pub fn logs(session: &Session, action: Option<LogsAction>) -> Result<()> {
+    match action {
+        Some(LogsAction::Allow) => session.call("settings.save", json!({ "read_logs": true }))?,
+        Some(LogsAction::Stop) => session.call("settings.save", json!({ "read_logs": false }))?,
+        Some(LogsAction::Forget) => session.call("usage.forget", json!({}))?,
+        None => Value::Null,
+    };
+    let allowed = session.call("settings.get", json!({}))?["read_logs"] == true;
+    let text = match (action, allowed) {
+        (Some(LogsAction::Forget), _) => "All counts are deleted.",
+        (_, true) => "The logs of your agents are read to count uses. No text is saved.",
+        (_, false) => NO_LOGS,
+    };
+    session.print(&json!({ "read_logs": allowed }), text.to_string());
+    Ok(())
+}
+
+const NO_LOGS: &str = "The logs of your agents are not read, so uses are not counted. \
+    Allow it with: skill-difference logs allow";
+
+fn counts_uses(session: &Session) -> Result<bool> {
+    Ok(session.call("settings.get", json!({}))?["read_logs"] == true)
 }
 
 pub fn unused(session: &Session, days: u32) -> Result<()> {
     let answer = session.call("insights.unused", json!({ "days": days }))?;
     let since = match answer["tracked_since"].as_str() {
         Some(since) => format!("The logs start on {}.", since.get(..10).unwrap_or(since)),
+        None if !counts_uses(session)? => NO_LOGS.to_string(),
         None => "There are no logs yet, so nothing is known.".to_string(),
     };
     let unknown = answer["unknown_ids"].as_array().map_or(0, Vec::len);

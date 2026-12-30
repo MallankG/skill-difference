@@ -19,6 +19,8 @@ const SCREENS = {
   duplicates: "cleanup/duplicates",
   problems: "cleanup/problems",
   cost: "cleanup/cost",
+  discover: "discover",
+  design: "discover/design",
   install: "install",
   find: "install",
   ideas: "install/ideas/p1",

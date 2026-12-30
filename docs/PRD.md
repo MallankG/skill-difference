@@ -161,6 +161,9 @@ Later additions, from using version 0.2.0 on a real computer and from Vercel's [
 | 20 | New skill | A new skill starts from a template and is added to the agents you choose. | Built, in 0.3.0 |
 | 21 | Password check | Passwords and keys in a skill are shown, and are not backed up without a yes. | Built, in 0.3.0. Finds known shapes only |
 | 22 | Remove broken links | All links that lead nowhere go in one step, with undo. | Built, in 0.3.0 |
+| 23 | Discover | Trending and most installed skills are shown, also sorted by use. | Built, in 0.3.0. Sorted by the words in the names, because skills.sh has no groups |
+| 24 | Own folders | You choose where skills are stored, and add folders to look in. | Built, in 0.3.0 |
+| 25 | Ask before reading logs | No log is opened before you say yes, and all counts can be deleted. | Built, in 0.3.0 |
 
 ## Supported agents
 
@@ -260,6 +263,8 @@ The page is written in TypeScript with React. Its buttons, dialogs and menus are
 Each part of the code teaches a few ideas, and has a lesson in [learning/](../learning/README.md) that explains the real code in plain words.
 
 ### How usage is counted
+
+Only after you allow it, because the logs hold your conversations.
 
 | Agent | What we count | Quality |
 | --- | --- | --- |

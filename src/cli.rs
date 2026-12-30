@@ -51,6 +51,12 @@ enum Command {
     Show(skills::ShowArgs),
     /// Find skills for something you need, in your own words
     Find(get::FindArgs),
+    /// What is popular on skills.sh now, for everything or for one use
+    Trending {
+        /// Such as design, development or marketing
+        #[arg(value_parser = manage::use_cases())]
+        use_case: Option<String>,
+    },
     /// Start a new skill from a template
     New(skills::NewArgs),
     /// Install skills from a folder, archive, Git address or owner/repo
@@ -76,6 +82,8 @@ enum Command {
     Update(get::UpdateArgs),
     /// Count how often skills were used
     Usage(manage::UsageArgs),
+    /// Say whether the logs of your agents may be read to count uses
+    Logs { action: Option<manage::LogsAction> },
     /// List skills that nobody used lately
     Unused {
         #[arg(long, default_value_t = 90)]
@@ -99,6 +107,11 @@ enum Command {
     Projects {
         #[command(subcommand)]
         action: Option<manage::ProjectAction>,
+    },
+    /// Where skills are stored, and folders to look in
+    Folders {
+        #[command(subcommand)]
+        action: Option<manage::FolderAction>,
     },
     /// Tags of skills
     Tags {
@@ -250,6 +263,7 @@ fn run(cli: Cli) -> Result<()> {
         Command::List(args) => skills::list(session, &args),
         Command::Show(args) => skills::show(session, &args),
         Command::Find(args) => get::find(session, &args),
+        Command::Trending { use_case } => manage::trending(session, use_case),
         Command::New(args) => skills::new(session, &args),
         Command::Install(args) => get::install(session, &args),
         Command::Add(args) => skills::add(session, &args),
@@ -261,12 +275,14 @@ fn run(cli: Cli) -> Result<()> {
         Command::Adopt { skills } => skills::adopt(session, &skills),
         Command::Update(args) => get::update(session, &args),
         Command::Usage(args) => manage::usage(session, &args),
+        Command::Logs { action } => manage::logs(session, action),
         Command::Unused { days } => manage::unused(session, days),
         Command::Duplicates => manage::duplicates(session),
         Command::Check { folder } => get::check(session, &folder),
         Command::Agents { action } => manage::agents(session, action),
         Command::Presets { action } => manage::presets(session, action),
         Command::Projects { action } => manage::projects(session, action),
+        Command::Folders { action } => manage::folders(session, action),
         Command::Tags { action } => manage::tags(session, action),
         Command::Mcp { action } => manage::mcp(session, action),
         Command::Backup { action } => manage::backup(session, action),

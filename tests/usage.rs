@@ -8,6 +8,7 @@ use rusqlite::Connection;
 use serde_json::{Value, json};
 use skill_difference::agents::built_in;
 use skill_difference::app::App;
+use skill_difference::catalog;
 use skill_difference::metadata::Problem;
 use skill_difference::scan::scan;
 use skill_difference::usage::{self, By, Quality, SkillUsage};
@@ -464,6 +465,37 @@ fn names_in_logs_match_skills_by_name_folder_and_plugin() {
     };
     assert_eq!(runs("header-name"), 2);
     assert_eq!(runs("review"), 1);
+}
+
+#[test]
+fn nothing_is_read_without_a_yes_and_counts_can_be_deleted() {
+    let home = Home::new();
+    home.add_skill(".claude/skills/pdf", "pdf");
+    home.write(SESSION, &lines(&[skill_call("t1", "pdf")]));
+    let app = &home.app;
+    let counted = || usage::summary(app).unwrap().len();
+    let quality = || catalog::list(app).unwrap().skills[0].usage.quality;
+
+    for answer in [None, Some(false)] {
+        assert_eq!(usage::permission(app).unwrap(), answer);
+        usage::refresh_if_allowed(app).unwrap();
+        usage::refresh_if_stale(app).unwrap();
+        assert_eq!((counted(), quality()), (0, Quality::None));
+        usage::allow(app, false).unwrap();
+    }
+    usage::allow(app, true).unwrap();
+    usage::refresh_if_stale(app).unwrap();
+    assert_eq!((counted(), quality()), (1, Quality::Exact));
+
+    // Switched off again, the old counts are not shown as if they were new.
+    usage::allow(app, false).unwrap();
+    assert_eq!(quality(), Quality::None);
+    usage::forget(app).unwrap();
+    assert_eq!(counted(), 0);
+    // After a new yes, the logs that are still there count again.
+    usage::allow(app, true).unwrap();
+    usage::refresh_if_stale(app).unwrap();
+    assert_eq!(counted(), 1);
 }
 
 #[test]

@@ -422,6 +422,10 @@ fn insights_and_organizing_have_the_promised_shape() {
     });
     world.write(".claude/projects/-work/one.jsonl", &format!("{line}\n"));
 
+    // Nobody reads a conversation before the person said yes.
+    assert_eq!(world.call("usage.refresh", json!({}))["logs_read"], 0);
+    assert_eq!(world.call("usage.chart", json!({"days": 30, "by": "skill"})), json!([]));
+    assert_eq!(world.call("settings.save", json!({"read_logs": true}))["read_logs"], true);
     let refreshed = world.call("usage.refresh", json!({}));
     assert_eq!(refreshed["logs_read"], 1);
     assert_fields("usage.refresh", &refreshed["agents"][0], &["agent_id", "quality", "found"]);
@@ -562,6 +566,7 @@ fn mcp_backup_and_settings_have_the_promised_shape() {
         "check_every_hours",
         "auto_update",
         "auto_backup",
+        "read_logs",
         "device",
     ];
     assert_fields("settings.get", &world.call("settings.get", json!({})), &fields);

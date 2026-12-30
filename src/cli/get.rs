@@ -291,7 +291,7 @@ pub fn check(session: &Session, folder: &Path) -> Result<()> {
     if !folder.is_dir() {
         return Err(Error::not_found(format!("{} is not a folder.", folder.display())));
     }
-    let findings = json!([safety::check(folder), secrets::check(folder)].concat());
+    let findings = json!([safety::brief(safety::check(folder)), secrets::check(folder)].concat());
     let text = or_none(lines(&findings, finding), "Found nothing risky. Still read it yourself.");
     session.print(&findings, text);
     Ok(())

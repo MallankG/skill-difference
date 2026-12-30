@@ -141,13 +141,14 @@ pub struct Unused {
 pub fn unused(app: &App, skills: &[Skill], days: u32) -> Result<Unused> {
     let now = OffsetDateTime::now_utc().unix_timestamp();
     let start = now - i64::from(days) * DAY;
+    let is_allowed = usage::is_allowed(app)?;
     let summary = usage::summary(app)?;
     let mut since = None::<i64>;
     let mut covered = HashSet::new();
 
     let agents: HashSet<&String> = skills.iter().flat_map(|skill| &skill.agents).collect();
     for agent in agents {
-        if usage::quality(agent) == Quality::None {
+        if !is_allowed || usage::quality(agent) == Quality::None {
             continue;
         }
         if let Some(tracking) = usage::tracking(app, agent)? {

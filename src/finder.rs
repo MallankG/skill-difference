@@ -6,9 +6,9 @@
 
 mod repos;
 mod uses;
-mod words;
+pub(crate) mod words;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use serde::Serialize;
 
@@ -32,6 +32,8 @@ const MAX_REPOS: usize = 6;
 /// top of the answer.
 const NEAR_TOP: usize = 10;
 
+const FEW_INSTALLS: u64 = 100;
+
 /// Companies and projects that publish skills under their own name on GitHub.
 /// This says who made a skill. It does not say that the skill is safe.
 const KNOWN_OWNERS: &[&str] = &[
@@ -53,9 +55,11 @@ const KNOWN_OWNERS: &[&str] = &[
     "google",
     "google-gemini",
     "google-labs-code",
+    "googleworkspace",
     "hashicorp",
     "huggingface",
     "langchain-ai",
+    "larksuite",
     "microsoft",
     "neondatabase",
     "netlify",
@@ -249,7 +253,9 @@ fn your_skill(entry: &Entry, words: &[String]) -> Option<(usize, Yours)> {
     let mut matched = Vec::new();
     for word in words {
         let points = match (words::is_about(&name, word), words::is_about(&about, word)) {
+            (true, _) if words::is_common(word, words) => 1,
             (true, _) => 3,
+            (false, true) if words::is_common(word, words) => 0,
             (false, true) => 1,
             (false, false) => continue,
         };
@@ -286,7 +292,8 @@ fn rank(answers: Answers, words: &[String]) -> Vec<Candidate> {
             }
             let bonus = if is_near_top { 1.5 } else { 0.0 };
             let id = candidate.skill.id.clone();
-            let (score, _) = found.entry(id).or_insert_with(|| (points(&candidate), candidate));
+            let (score, _) =
+                found.entry(id).or_insert_with(|| (points(&candidate, words), candidate));
             *score += bonus;
         }
     }
@@ -294,7 +301,13 @@ fn rank(answers: Answers, words: &[String]) -> Vec<Candidate> {
     found.sort_by(|(a, one), (b, other)| {
         b.total_cmp(a).then_with(|| one.skill.id.cmp(&other.skill.id))
     });
-    found.into_iter().map(|(_, candidate)| candidate).collect()
+    // One repository can have a skill twice, and both would install the same.
+    let mut seen = HashSet::new();
+    found
+        .into_iter()
+        .map(|(_, candidate)| candidate)
+        .filter(|one| seen.insert((one.skill.source.clone(), one.skill.name.clone())))
+        .collect()
 }
 
 fn new_candidate(skill: MarketSkill, words: &[String]) -> Candidate {
@@ -310,10 +323,17 @@ fn new_candidate(skill: MarketSkill, words: &[String]) -> Candidate {
     }
 }
 
-fn points(candidate: &Candidate) -> f64 {
+fn points(candidate: &Candidate, words: &[String]) -> f64 {
     let known = if candidate.is_known { 1.0 } else { 0.0 };
+    let fits: f64 = candidate
+        .matched
+        .iter()
+        .map(|word| if words::is_common(word, words) { 0.5 } else { 4.0 })
+        .sum();
+    // Hardly anybody has tried it, so a good name alone is not enough.
+    let untried = if candidate.skill.installs < FEW_INSTALLS && known == 0.0 { 2.0 } else { 0.0 };
     // Ten times as many installs are worth one point.
-    4.0 * candidate.matched.len() as f64 + (candidate.skill.installs as f64 + 1.0).log10() + known
+    fits + (candidate.skill.installs as f64 + 1.0).log10() + known - untried
 }
 
 /// Adds what is here already, and what GitHub knows.

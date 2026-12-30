@@ -15,6 +15,7 @@ import { Dialog } from "../parts/dialog.tsx";
 import { Icon } from "../parts/icons.tsx";
 import { Legend, MarkHeads, Marks, useCodes } from "../parts/marks.tsx";
 import { Menu } from "../parts/menu.tsx";
+import { AskLogs } from "../parts/logs.tsx";
 import { NewSkill } from "../parts/new-skill.tsx";
 import { useWidth, VirtualList } from "../parts/virtual.tsx";
 import { go, href } from "../router.ts";
@@ -106,6 +107,7 @@ function List({ skills, open }: { skills: SkillRow[]; open: string | undefined }
           </details>
       )}
 
+      <AskLogs />
       {broken > 0 && (
         <Note tone="warning">
           <p>{t.skills.brokenNote(broken)}</p>

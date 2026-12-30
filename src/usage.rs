@@ -33,6 +33,8 @@ const CLAUDE_KEEPS_DAYS: i64 = 30;
 /// When all logs were last read, in the `settings` table.
 const REFRESHED_AT: &str = "usage_refreshed";
 const FRESH_SECONDS: i64 = 5 * 60;
+/// `true`, `false`, or nothing while the person has not answered.
+const READ_LOGS: &str = "read_logs";
 
 /// How far an agent's counts can be trusted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -96,7 +98,37 @@ pub fn quality(agent_id: &str) -> Quality {
     }
 }
 
-/// Reads what is new in every log and adds it to the saved counts.
+/// Logs hold whole conversations, so nobody reads them before the person said
+/// yes. `None` means that they have not answered yet.
+pub fn permission(app: &App) -> Result<Option<bool>> {
+    Ok(app.setting(READ_LOGS)?.map(|answer| answer == "true"))
+}
+
+pub fn is_allowed(app: &App) -> Result<bool> {
+    Ok(permission(app)? == Some(true))
+}
+
+pub fn allow(app: &App, yes: bool) -> Result<()> {
+    app.set_setting(READ_LOGS, Some(if yes { "true" } else { "false" }))
+}
+
+/// Deletes every count, and what we remember about the logs.
+pub fn forget(app: &App) -> Result<()> {
+    let _lock = lock(app)?;
+    store::clear(app)?;
+    app.set_setting(REFRESHED_AT, None)
+}
+
+/// Like `refresh`, but only with permission.
+pub fn refresh_if_allowed(app: &App) -> Result<Refreshed> {
+    if is_allowed(app)? {
+        return refresh(app);
+    }
+    Ok(Refreshed { logs_read: 0, agents: Vec::new() })
+}
+
+/// Reads what is new in every log and adds it to the saved counts. Ask
+/// `is_allowed` first.
 pub fn refresh(app: &App) -> Result<Refreshed> {
     // Two copies of the program must not count the same lines at the same time.
     // This does not use `app.write_lock`, because no skill changes and the first
@@ -131,8 +163,12 @@ pub fn refresh(app: &App) -> Result<Refreshed> {
     Ok(refreshed)
 }
 
-/// Reads the logs again, unless that happened a few minutes ago.
+/// Reads the logs again, unless that happened a few minutes ago or is not
+/// allowed.
 pub fn refresh_if_stale(app: &App) -> Result<()> {
+    if !is_allowed(app)? {
+        return Ok(());
+    }
     let last = app.setting(REFRESHED_AT)?.and_then(|text| seconds(&text));
     let now = OffsetDateTime::now_utc().unix_timestamp();
     // A time in the future means that the clock was changed.

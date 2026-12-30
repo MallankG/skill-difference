@@ -47,6 +47,8 @@ pub fn call(app: &App, name: &str, body: Value) -> Result<Value> {
         "install.cancel" => install::cancel(app, read(body)?),
         "market.search" => install::search(app, read(body)?),
         "market.board" => install::board(app, read(body)?),
+        "market.trends" => install::trends(app, read(body)?),
+        "market.use_case" => install::use_case(app, read(body)?),
         "market.find" => install::find(app, read(body)?),
         "updates.check" => install::check_updates(app, read(body)?),
         "updates.preview" => install::preview_update(app, read(body)?),
@@ -57,6 +59,7 @@ pub fn call(app: &App, name: &str, body: Value) -> Result<Value> {
         "agent_skill.install" => install::agent_skill(app, read(body)?),
 
         "usage.refresh" => insights::refresh(app, read(body)?),
+        "usage.forget" => insights::forget(app, read(body)?),
         "usage.chart" => insights::chart(app, read(body)?),
         "insights.duplicates" => insights::duplicates(app, read(body)?),
         "insights.unused" => insights::unused(app, read(body)?),

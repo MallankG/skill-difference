@@ -1,11 +1,12 @@
 import { useMemo, useState } from "react";
-import { call, type Settings, type Target } from "../api.ts";
+import { call, type Project, type Settings, type Target } from "../api.ts";
 import { countBy } from "../lib/filter.ts";
 import { Button, Choice, CopyButton, Empty, Field, Group, Head, Path, Section, Select, Switch, TextField } from "../parts/basics.tsx";
+import { allowLogs } from "../parts/logs.tsx";
 import { Dialog } from "../parts/dialog.tsx";
 import { skillHref } from "./skills.tsx";
 import { PickAgentsDialog } from "../parts/agent-picker.tsx";
-import { applySettings, change, messageOf, start, TEXT_SIZES, useLoad, useStore } from "../store.ts";
+import { applySettings, ask, change, messageOf, start, TEXT_SIZES, useLoad, useStore } from "../store.ts";
 import { LANGUAGES, t } from "../text/index.ts";
 
 const REPOSITORY = "https://github.com/MallankG/skill-difference";
@@ -47,12 +48,24 @@ export function SettingsScreen() {
           )}
         </Field>
       </Section>
+      <Section title={t.folders.title}>
+        <SavedText key={settings.library_path} label={t.folders.store} hint={t.folders.storeHint} value={settings.library_path} onSave={(library_path) => save({ library_path })} />
+        <LookIn />
+      </Section>
+      <Section title={t.reads.title} about={t.reads.about}>
+        <ul className="reads">
+          {[t.reads.agents, t.reads.folders, t.reads.links, t.reads.mcp, t.reads.own].map((text) => <li key={text}>{text}</li>)}
+        </ul>
+        <p className="muted">{t.reads.turnOff}</p>
+        <Switch on={settings.read_logs === true} label={t.logs.on} onChange={allowLogs} />
+        <p className="hint">{t.logs.text}</p>
+        <div><Button small icon="trash" onClick={forgetCounts}>{t.logs.forget}</Button></div>
+      </Section>
       <Section title={t.nav.skills}>
         <Group label={t.settings.mode} hint={settings.mode === "link" ? t.picker.linkHint : t.picker.copyHint}>
           <Choice label={t.settings.mode} value={settings.mode} onChange={(mode) => save({ mode: mode as Settings["mode"] })}
             options={[{ value: "link", label: t.picker.link }, { value: "copy", label: t.picker.copy }]} />
         </Group>
-        <SavedText label={t.settings.library} hint={t.settings.libraryHint} value={settings.library_path} onSave={(library_path) => save({ library_path })} />
         <Tags />
       </Section>
       <AgentSkill />
@@ -94,6 +107,63 @@ export function SettingsScreen() {
         </Section>
       )}
     </div>
+  );
+}
+
+async function forgetCounts() {
+  if (!(await ask({ title: t.logs.forget, text: t.logs.forgetText, action: t.logs.forget, danger: true }))) return;
+  await change(async () => {
+    await call("usage.forget", {});
+    return { text: t.logs.forgot };
+  }, ["skills", "unused"]);
+}
+
+/** Folders full of skills that belong to no agent. */
+function LookIn() {
+  const folders = useStore((state) => state.projects)?.filter((project) => project.kind === "linked") ?? [];
+  const [path, setPath] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const add = async () => {
+    if (!path.trim()) return;
+    setError(null);
+    try {
+      await call("projects.add", { path: path.trim(), kind: "linked" });
+    } catch (failure) {
+      return setError(messageOf(failure));
+    }
+    setPath("");
+    await change(async () => ({ text: t.folders.added(path.trim()) }), ["projects", "skills"]);
+  };
+  const remove = (folder: Project) => change(async () => {
+    await call("projects.remove", { id: folder.id });
+    return {
+      text: t.folders.removed(folder.path),
+      undo: async () => void (await call("projects.add", { path: folder.path, kind: "linked", name: folder.name })),
+    };
+  }, ["projects", "skills"]);
+  return (
+    <Group label={t.folders.look} hint={t.folders.lookHint}>
+      {folders.length > 0 && (
+        <ul className="lines framed">
+          {folders.map((folder) => (
+            <li key={folder.id}>
+              <div><Path path={folder.path} /> {folder.exists
+                ? <span className="muted">{t.skills.count(folder.skills.length)}</span>
+                : <span className="muted">{t.projects.missing}</span>}</div>
+              <Button small kind="quiet" icon="close" label={t.projects.remove(folder.name)} onClick={() => remove(folder)} />
+            </li>
+          ))}
+        </ul>
+      )}
+      <form className="saved-text" onSubmit={(event) => {
+        event.preventDefault();
+        void add();
+      }}>
+        <TextField mono label={t.projects.lookIn} placeholder={t.folders.placeholder} value={path} onInput={setPath} />
+        <Button icon="plus" disabled={!path.trim()} onClick={add}>{t.folders.add}</Button>
+      </form>
+      {error && <p className="error" role="alert">{error}</p>}
+    </Group>
   );
 }
 

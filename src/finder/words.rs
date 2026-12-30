@@ -103,6 +103,7 @@ const FILLERS: &[&str] = &[
 const ALSO: &[(&str, &[&str])] = &[
     ("accessible", &["accessibility", "a11y"]),
     ("animation", &["motion"]),
+    ("app", &["webapp", "application"]),
     ("bug", &["debugging"]),
     ("bugs", &["debugging"]),
     ("changelog", &["release"]),
@@ -126,6 +127,35 @@ const ALSO: &[(&str, &[&str])] = &[
     ("tests", &["testing"]),
     ("ui", &["design", "interface"]),
     ("word", &["docx"]),
+];
+
+/// Words that fit thousands of skills. They help to choose between two skills,
+/// but do not say what the person is after.
+const COMMON: &[&str] = &[
+    "app",
+    "application",
+    "applications",
+    "apps",
+    "build",
+    "building",
+    "code",
+    "coding",
+    "computer",
+    "file",
+    "files",
+    "page",
+    "pages",
+    "program",
+    "project",
+    "projects",
+    "run",
+    "simple",
+    "site",
+    "software",
+    "user",
+    "users",
+    "web",
+    "website",
 ];
 
 const MAX_WORDS: usize = 8;
@@ -172,15 +202,25 @@ pub fn searches(words: &[String]) -> Vec<String> {
     let mut single: Vec<&String> = words.iter().collect();
     single.sort_by_key(|word| std::cmp::Reverse(word.chars().count()));
     for word in single {
+        // It would only find what the whole world installs.
+        if is_common(word, words) {
+            continue;
+        }
         add(word.clone());
     }
     searches.truncate(MAX_SEARCHES);
     searches
 }
 
+/// Whether `word` says little next to the others.
+pub fn is_common(word: &str, all: &[String]) -> bool {
+    let common = |word: &str| COMMON.contains(&word);
+    common(word) && !all.iter().all(|other| common(other))
+}
+
 /// Small words of a text. `C++` stays whole, and `Next.js` becomes `nextjs`,
 /// which is how skills write it.
-pub fn split(text: &str) -> Vec<String> {
+pub(crate) fn split(text: &str) -> Vec<String> {
     text.to_lowercase()
         .split(|c: char| !(c.is_alphanumeric() || matches!(c, '.' | '+' | '#')))
         .map(|word| word.trim_matches('.').replace(".js", "js"))
@@ -189,7 +229,7 @@ pub fn split(text: &str) -> Vec<String> {
 }
 
 /// Whether one of `texts` is about `word`, also in another form.
-pub fn is_about(texts: &[String], word: &str) -> bool {
+pub(crate) fn is_about(texts: &[String], word: &str) -> bool {
     std::iter::once(word)
         .chain(also(word).iter().copied())
         .any(|word| texts.iter().any(|text| same(text, word)))
@@ -233,9 +273,11 @@ mod tests {
         let words = important("slow react pages");
         assert_eq!(
             searches(&words),
-            ["slow react pages", "performance react pages", "react", "pages", "slow"]
+            ["slow react pages", "performance react pages", "react", "slow"]
         );
         assert_eq!(searches(&important("pdf")), ["pdf"]);
+        // Words that fit everything are searched alone only when nothing else is there.
+        assert_eq!(searches(&important("web page")), ["web page", "page", "web"]);
         assert!(searches(&[]).is_empty());
     }
 

@@ -15,6 +15,7 @@ use time::{Duration, OffsetDateTime};
 fn home() -> (TempDir, App) {
     let folder = TempDir::new().unwrap();
     let app = App::open(folder.path()).unwrap();
+    usage::allow(&app, true).unwrap();
     (folder, app)
 }
 

@@ -11,6 +11,9 @@ A version counts as released when it is on the [releases page](https://github.co
 ### Added
 
 - **Find by need.** Say what you want to do, such as "test my React app". Your own skills that fit come first, then the ones of skills.sh with installs, stars, a mark for well-known publishers, and a warning when nobody looks after a skill any more. In the terminal: `find`.
+- **Discover.** What is trending on skills.sh and what is installed most, for everything or for one use, such as design, development or marketing. In the terminal: `trending`.
+- **Your own folders.** Choose where your skills are stored, and add folders to look in. In the terminal: `folders`.
+- **What it reads,** a list in Settings.
 - **Ideas for a project.** Skills that fit what the project is made with. In the terminal: `projects ideas`.
 - **New skill.** Start your own skill from a template. In the terminal: `new`.
 - **A check for passwords.** Passwords and keys inside skills are shown as a problem, and such a skill waits for your yes before it is backed up.
@@ -19,6 +22,9 @@ A version counts as released when it is on the [releases page](https://github.co
 
 ### Changed
 
+- **Logs are read only after you say yes.** They hold your conversations, so the page asks first. Until then, uses are not counted. You can switch it off again and delete all counts. In the terminal: `logs allow`, `logs stop` and `logs forget`.
+- "Find projects" no longer starts with your whole home folder. You choose where it looks.
+- The safety check is faster for large skills and shows at most eight harmless findings of one kind.
 - Broken links have their own list and no longer fill the list of skills.
 - An agent whose folder holds only an empty skills folder no longer counts as installed.
 - Usage says when a name is not in your list, such as a skill that is built into the agent.

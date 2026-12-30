@@ -3,14 +3,19 @@
 use serde::Deserialize;
 use serde_json::Value;
 
-use super::{Nothing, answer};
+use super::{Nothing, answer, done};
 use crate::app::App;
 use crate::error::Result;
 use crate::usage::{self, By};
 use crate::{catalog, insights};
 
 pub fn refresh(app: &App, _: Nothing) -> Result<Value> {
-    answer(usage::refresh(app)?)
+    answer(usage::refresh_if_allowed(app)?)
+}
+
+pub fn forget(app: &App, _: Nothing) -> Result<Value> {
+    usage::forget(app)?;
+    done()
 }
 
 #[derive(Deserialize)]

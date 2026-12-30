@@ -1,7 +1,7 @@
 // The icons of the page, by what they mean here. Drawn by Lucide.
 
 import {
-  ArchiveRestore, ArrowUp, ChartColumn, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CirclePower, CloudUpload, Download,
+  ArchiveRestore, ArrowUp, ChartColumn, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CirclePower, Compass, CloudUpload, Download,
   Ellipsis, FileText, Folder, FolderGit2, Bot, Layers, Library, Menu, Plug, Plus, RefreshCw, Search, Settings, Sparkles, Star, Tag, Trash2,
   TriangleAlert, X, type LucideIcon,
 } from "lucide-react";
@@ -10,6 +10,7 @@ import { cn } from "../lib/utils.ts";
 const ICONS = {
   skills: Library,
   broom: Sparkles,
+  discover: Compass,
   install: Download,
   agents: Bot,
   presets: Layers,

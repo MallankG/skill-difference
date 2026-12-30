@@ -60,7 +60,7 @@ let history = [
   { id: "h2", at: ago(4), device: "Studio desktop", message: "Added postgres-best-practices" },
   { id: "h1", at: ago(20), device: "Sam’s laptop", message: "First backup" },
 ];
-let settings = { theme: "system", text_size: "medium", language: process.env.MOCK_LANGUAGE ?? "system", mode: "link", library_path: `${HOME}/.skill-difference/library`, proxy: null, check_every_hours: 24, auto_update: false, auto_backup: true, device: "Sam’s laptop" };
+let settings = { theme: "system", text_size: "medium", language: process.env.MOCK_LANGUAGE ?? "system", mode: "link", library_path: `${HOME}/.skill-difference/library`, proxy: null, check_every_hours: 24, auto_update: false, auto_backup: true, read_logs: process.env.MOCK_READ_LOGS === "ask" ? null : true, device: "Sam’s laptop" };
 let service = { supported: true, on: false };
 let repos = [
   { url: "https://github.com/vercel-labs/agent-skills", new_skills: [{ subpath: "skills/view-transitions", name: "view-transitions" }, { subpath: "skills/react-native", name: "react-native" }] },
@@ -84,6 +84,9 @@ function find(id) {
 
 const isBroken = (skill) => skill.problems.some((problem) => problem.kind === "broken_link");
 
+const installedFrom = (skill) => skills.find((item) => item.slug === skill.name && item.source?.url === `https://github.com/${skill.source}`)?.id ?? null;
+const listed = (skill, at) => ({ ...skill, page: `https://skills.sh/${skill.id}`, is_trending: at > 4 && at < 11, installed_id: installedFrom(skill) });
+
 /** Your own skills first, then the ones of skills.sh. */
 function findFor(words) {
   const fits = (text) => words.filter((word) => text.toLowerCase().includes(word));
@@ -94,7 +97,7 @@ function findFor(words) {
   const found = market.map((skill, at) => ({
     ...skill, page: `https://skills.sh/${skill.id}`, matched: fits(`${skill.name} ${skill.source}`),
     is_known: /^(vercel-labs|anthropics|supabase)\//.test(skill.source),
-    installed_id: skills.find((item) => item.slug === skill.name && item.source?.url === `https://github.com/${skill.source}`)?.id ?? null,
+    installed_id: installedFrom(skill),
     repo: at > 9 ? { stars: 12, archived: at === 10, pushed_at: ago(600) } : { stars: 31_000 - at * 2_900, archived: false, pushed_at: ago(at) },
   })).filter((skill) => skill.matched.length > 0);
   return { words, yours, skills: found, error: null };
@@ -118,6 +121,7 @@ function row(skill) {
     content_hash: broken ? null : hash(contents),
     files: Object.keys(contents).length,
     bytes: sizeOf(contents),
+    ...(settings.read_logs ? {} : { usage: { runs: 0, runs_30d: 0, last_at: null, quality: "none" } }),
     presets: presets.filter((preset) => preset.slugs.includes(skill.slug)).map((preset) => preset.id),
     cost: { always, on_use: Math.ceil((contents["SKILL.md"]?.length ?? 0) / 4) },
   };
@@ -446,6 +450,15 @@ const api = {
     await new Promise((done) => setTimeout(done, 250));
     return findFor(text.toLowerCase().split(/\W+/).filter((word) => word.length > 2));
   },
+  "market.trends": async () => {
+    const all = market.map(listed);
+    const uses = { development: /react|debug|postgres|agent/, design: /design|remotion/, marketing: /seo/, writing: /nothing/, office: /pdf/, data: /postgres/, testing: /tdd|browser/, cloud: /nothing/, security: /nothing/, media: /remotion/, business: /nothing/ };
+    return { trending: all.slice(5, 11), popular: all.slice(0, 8), use_cases: Object.entries(uses).map(([id, words]) => ({ id, skills: all.filter((skill) => words.test(skill.name)).slice(0, 4) })) };
+  },
+  "market.use_case": async ({ id }) => {
+    const all = market.map(listed);
+    return id === "legal" ? { trending: [], popular: [] } : { trending: all.slice(6, 9), popular: all.slice(0, 9) };
+  },
   "market.board": ({ board }) => (board === "all" ? market : board === "hot" ? market.slice(3).concat(market.slice(0, 3)) : [...market].reverse()),
   "updates.check": ({ ids }) => skills.filter((skill) => skill.slug && skill.source?.url && (!ids || ids.includes(skill.id)))
     .map((skill) => ({ slug: skill.slug, status: skill.update_status, detail: skill.update_detail })),
@@ -496,6 +509,10 @@ const api = {
   },
 
   "usage.refresh": () => ({ logs_read: 318, agents: agents.filter((agent) => agent.installed).map((agent) => ({ agent_id: agent.id, quality: agent.usage, found: agent.usage !== "none" })) }),
+  "usage.forget": () => {
+    for (const skill of skills) skill.usage = { runs: 0, runs_30d: 0, last_at: null, quality: skill.usage.quality };
+    return {};
+  },
   "usage.chart": ({ days, by }) => chart(days, by),
   "insights.duplicates": () => {
     const groups = new Map();

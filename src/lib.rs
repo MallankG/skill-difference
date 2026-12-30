@@ -7,6 +7,7 @@ pub mod app;
 pub mod backup;
 pub mod catalog;
 pub mod create;
+pub mod discover;
 pub mod error;
 pub mod files;
 pub mod finder;

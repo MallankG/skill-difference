@@ -184,9 +184,25 @@ fn lists_work_for_people_and_scripts() {
     assert!(world.path("out/pdf/SKILL.md").is_file());
     world.text(&["agent-skill", "install", "--agent", "codex"]);
     assert!(world.path(".codex/skills/manage-skills/SKILL.md").is_file());
+    world.write("mine/hello/SKILL.md", "---\nname: hello\ndescription: Says hello\n---\n");
+    let folder = world.path("mine");
+    let folder = folder.to_str().unwrap();
+    world.json(&["folders", "add", folder]);
+    assert!(world.text(&["list"]).contains("hello"));
+    assert_eq!(world.json(&["folders", "remove", folder])["look_in"], serde_json::json!([]));
+    assert!(!world.text(&["list"]).contains("hello") && world.path("mine/hello").exists());
+    let store = world.path("store");
+    world.json(&["folders", "store", store.to_str().unwrap()]);
+    assert!(store.join("pdf/SKILL.md").is_file());
+
     for command in [
-        &["usage"][..],
+        &["logs"][..],
+        &["usage"],
         &["unused"],
+        &["logs", "allow"],
+        &["usage"],
+        &["logs", "forget"],
+        &["logs", "stop"],
         &["doctor"],
         &["update"],
         &["update", "--dry-run"],

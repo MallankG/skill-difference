@@ -123,6 +123,11 @@ fn check_text(file: &str, text: &str, findings: &mut Vec<Finding>) {
     }
     let mut lines = HashSet::new();
     for rule in RULES.iter() {
+        // These rules only guess. Packed libraries and tests are full of values
+        // that look like a password. The shape of a real key counts anywhere.
+        if rule.level != Level::Danger && is_library_or_test(file) {
+            continue;
+        }
         for found in rule.pattern.captures_iter(text) {
             let secret = &found["s"];
             let line = text[..found.get(0).map_or(0, |all| all.start())].matches('\n').count() + 1;
@@ -142,6 +147,26 @@ fn check_text(file: &str, text: &str, findings: &mut Vec<Finding>) {
             }
         }
     }
+}
+
+fn is_library_or_test(file: &str) -> bool {
+    const FOLDERS: [&str; 10] = [
+        "node_modules",
+        "vendor",
+        "site-packages",
+        ".venv",
+        "test",
+        "tests",
+        "__tests__",
+        "fixtures",
+        "spec",
+        "testdata",
+    ];
+    let mut parts: Vec<&str> = file.split('/').collect();
+    let name = parts.pop().unwrap_or_default();
+    parts.iter().any(|part| FOLDERS.contains(part))
+        || [".test.", ".spec.", "_test.", ".min."].iter().any(|sign| name.contains(sign))
+        || name.starts_with("test_")
 }
 
 /// Documentation is full of made-up keys.
@@ -233,6 +258,21 @@ mod tests {
             "password: YOUR_PASSWORD_GOES_HERE_123",
         ] {
             assert!(titles(text).is_empty(), "{text}: {:?}", titles(text));
+        }
+    }
+
+    #[test]
+    fn only_real_keys_count_in_libraries_and_tests() {
+        let titles_in = |file: &str, text: &str| {
+            let mut findings = Vec::new();
+            check_text(file, text, &mut findings);
+            findings.len()
+        };
+        let guess = format!("password: \"{}\"", key("", 24));
+        let real = key("ghp_", 36);
+        assert_eq!(titles_in("scripts/run.py", &guess), 1);
+        for file in ["node_modules/a/index.js", "test/a.ts", "src/a.test.ts", "test_a.py"] {
+            assert_eq!((titles_in(file, &guess), titles_in(file, &real)), (0, 1), "{file}");
         }
     }
 

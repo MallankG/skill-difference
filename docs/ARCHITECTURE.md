@@ -52,6 +52,7 @@ library stay where they are. Nothing is moved into the library until asked.
 | `library` | Install, deploy, undeploy, delete, on/off, versions, edit, adopt |
 | `sources`, `market`, `safety`, `updates` | Getting skills, checking them, keeping them new |
 | `finder` | Finds skills for a need or a project: your own first, then skills.sh with facts from GitHub |
+| `discover` | What is popular on skills.sh, also sorted by use. Remembers answers for ten minutes |
 | `secrets` | Finds passwords and keys in a skill. What it returns is always masked |
 | `create` | Starts a new skill from a template |
 | `catalog` | Joins a scan with the library, labels, presets, use and switched-off skills |
@@ -144,6 +145,8 @@ type Parked = { id: string; kind: string; label: string; at: string;
 | `install.cancel` | `{preview_id}` | `{}` |
 | `market.search` | `{query}` | `MarketSkill[]` |
 | `market.find` | `{need}` | `Found` |
+| `market.trends` | `{}` | `{trending: Listed[], popular: Listed[], use_cases: [{id, skills: Listed[]}]}` |
+| `market.use_case` | `{id}` such as `design` | `{trending: Listed[], popular: Listed[]}` |
 | `market.board` | `{board: "hot" \| "trending" \| "all"}` | `MarketSkill[]` |
 | `updates.check` | `{ids?}` | `[{slug, status, detail}]` |
 | `updates.preview` | `{id}` | `{changes: FileChange[], loses: path[], findings: Finding[]}` |
@@ -157,6 +160,7 @@ type Finding = { level: "info" | "warning" | "danger"; title: string; file: stri
                  line: number | null; excerpt: string };
 type FileChange = { path: string; kind: "added" | "removed" | "changed"; diff: string | null };
 type MarketSkill = { id: string; name: string; source: string; installs: number; from: string };
+type Listed = MarketSkill & { page: string; is_trending: boolean; installed_id: string | null };
 type Found = {
   words: string[];               // the words that were searched
   yours: { id: string; name: string; description: string | null; agents: string[];
@@ -174,6 +178,7 @@ type Found = {
 | Name | Body | Returns |
 | --- | --- | --- |
 | `usage.refresh` | `{}` | `{logs_read, agents: [{agent_id, quality, found: bool}]}` |
+| `usage.forget` | `{}` | `{}` deletes all counts |
 | `usage.chart` | `{days, by: "skill" \| "agent" \| "project"}` | `[{day, key, runs}]` |
 | `insights.duplicates` | `{}` | `[{kind: "identical" \| "same_name", name, ids}]` |
 | `insights.unused` | `{days}` | `{ids, unknown_ids, tracked_since: string \| null}` |
@@ -221,10 +226,13 @@ type AgentRow = { id: string; name: string; skills_dir: string; project_dir: str
 | `backup.resolve` | `{slug, keep: "mine" \| "theirs" \| "both"}` | `{}` |
 | `backup.history` | `{}` | `[{id, at, device, message}]` |
 | `backup.restore` | `{id}` | `{}` |
-| `settings.get` / `settings.save` | `{}` / partial | `{theme, text_size, language, mode, library_path, proxy, check_every_hours, auto_update, auto_backup, device}` |
+| `settings.get` / `settings.save` | `{}` / partial | `{theme, text_size, language, mode, library_path, proxy, check_every_hours, auto_update, auto_backup, read_logs: bool \| null, device}` |
 | `service.status` / `service.set` | `{}` / `{on}` | `{supported, on}` / same |
 | `activity.list` | `{limit?}` at most 100,000 | `[{at, action, detail}]` |
 | `app.info` | `{}` | `{version, data_folder, platform, latest_version: string \| null}` |
+
+Logs are read only when `read_logs` is true. Until then every `usage.quality` is
+`none`, `usage.refresh` reads nothing and `insights.unused` knows nothing.
 
 `latest_version` is set only when a check found a newer version. The check asks
 GitHub at most once a day, and never when `check_every_hours` is 0.

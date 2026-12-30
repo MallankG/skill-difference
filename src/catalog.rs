@@ -320,6 +320,8 @@ struct Extras {
     /// Preset ids by library skill.
     presets: HashMap<String, Vec<String>>,
     usage: usage::Summary,
+    /// Without the logs, "never used" would be a guess.
+    counts_uses: bool,
 }
 
 impl Extras {
@@ -330,7 +332,9 @@ impl Extras {
                 by_skill.entry(slug).or_default().push(preset.id.clone());
             }
         }
-        Ok(Self { labels: organize::labels(app)?, presets: by_skill, usage: usage::summary(app)? })
+        let counts_uses = usage::is_allowed(app)?;
+        let usage = if counts_uses { usage::summary(app)? } else { usage::Summary::new() };
+        Ok(Self { labels: organize::labels(app)?, presets: by_skill, usage, counts_uses })
     }
 
     fn row(&self, app: &App, entry: Entry, library: &HashMap<String, LibrarySkill>) -> SkillRow {
@@ -354,7 +358,7 @@ impl Extras {
             update_detail: library.and_then(|skill| skill.update_detail.clone()),
             cost: facts.cost,
             usage: RowUsage {
-                quality: quality(&skill, &used),
+                quality: if self.counts_uses { quality(&skill, &used) } else { Quality::None },
                 runs: used.runs,
                 runs_30d: used.runs_30d,
                 last_at: used.last_at,

@@ -147,7 +147,7 @@ function AddProject({ onClose }: { onClose: () => void }) {
 
 function FindProjects({ onClose }: { onClose: () => void }) {
   const known = useStore((state) => state.projects) ?? [];
-  const [folder, setFolder] = useState("~");
+  const [folder, setFolder] = useState("");
   const [paths, setPaths] = useState<string[] | null>(null);
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
   const [error, setError] = useState<string | null>(null);

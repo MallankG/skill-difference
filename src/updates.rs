@@ -512,7 +512,7 @@ pub fn preview(app: &App, slug: &str) -> Result<UpdatePreview> {
 #[doc(hidden)]
 pub fn preview_skill(app: &App, skill: &LibrarySkill) -> Result<UpdatePreview> {
     let new = fetch_new(app, skill)?;
-    let findings = safety::check(&new.folder);
+    let findings = safety::brief(safety::check(&new.folder));
     if !new.changed {
         return Ok(UpdatePreview { changes: Vec::new(), loses: Vec::new(), findings });
     }

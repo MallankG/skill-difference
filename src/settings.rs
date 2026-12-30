@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::app::App;
 use crate::error::{Error, Result};
 use crate::library::Mode;
-use crate::{agents, backup, library};
+use crate::{agents, backup, library, usage};
 
 const THEMES: [&str; 3] = ["system", "light", "dark"];
 const TEXT_SIZES: [&str; 4] = ["small", "medium", "large", "extra_large"];
@@ -30,6 +30,9 @@ pub struct Settings {
     pub check_every_hours: u32,
     pub auto_update: bool,
     pub auto_backup: bool,
+    /// Whether the logs of agents may be read to count uses. `null` until the
+    /// person answers.
+    pub read_logs: Option<bool>,
     /// This computer's name in the backup history.
     pub device: String,
 }
@@ -49,6 +52,7 @@ pub struct Change {
     check_every_hours: Option<u32>,
     auto_update: Option<bool>,
     auto_backup: Option<bool>,
+    read_logs: Option<bool>,
     /// An empty text brings the first name back.
     device: Option<String>,
 }
@@ -68,6 +72,7 @@ pub fn get(app: &App) -> Result<Settings> {
         check_every_hours: hours(app)?,
         auto_update: is_on("auto_update")?,
         auto_backup: is_on("auto_backup")?,
+        read_logs: usage::permission(app)?,
         device: backup::device(app)?,
     })
 }
@@ -122,6 +127,9 @@ pub fn save(app: &App, change: Change) -> Result<Settings> {
     }
     for (key, value) in new {
         app.set_setting(key, value.as_deref())?;
+    }
+    if let Some(yes) = change.read_logs {
+        usage::allow(app, yes)?;
     }
     get(app)
 }

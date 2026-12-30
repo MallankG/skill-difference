@@ -88,6 +88,11 @@ export type Candidate = MarketSkill & {
 };
 export type Found = { words: string[]; yours: Yours[]; skills: Candidate[]; error: string | null };
 export type Ideas = Found & { uses: { name: string; search: string; file: string }[] };
+export type Listed = MarketSkill & { page: string; is_trending: boolean; installed_id: string | null };
+export type UseCase =
+  | "development" | "design" | "marketing" | "writing" | "office" | "data"
+  | "testing" | "cloud" | "security" | "media" | "business";
+export type Trends = { trending: Listed[]; popular: Listed[]; use_cases: { id: UseCase; skills: Listed[] }[] };
 export type PreviewSkill = {
   subpath: string;
   name: string;
@@ -170,6 +175,8 @@ export type Settings = {
   check_every_hours: number;
   auto_update: boolean;
   auto_backup: boolean;
+  /** `null` until the person answers. */
+  read_logs: boolean | null;
   device: string;
 };
 export type Info = { version: string; data_folder: string; platform: string; latest_version: string | null };
@@ -222,6 +229,8 @@ export type Api = {
   "install.cancel": [{ preview_id: string }, Empty];
   "market.search": [{ query: string }, MarketSkill[]];
   "market.find": [{ need: string }, Found];
+  "market.trends": [Empty, Trends];
+  "market.use_case": [{ id: string }, Omit<Trends, "use_cases">];
   "market.board": [{ board: "hot" | "trending" | "all" }, MarketSkill[]];
   "updates.check": [{ ids?: string[] }, { slug: string; status: string; detail: string | null }[]];
   "updates.preview": [{ id: string }, { changes: FileChange[]; loses: string[]; findings: Finding[] }];
@@ -231,6 +240,7 @@ export type Api = {
   "repos.dismiss": [{ url: string; subpath: string }, Empty];
   "agent_skill.install": [{ targets: Target[] }, { slug: string }];
   "usage.refresh": [Empty, LogReport];
+  "usage.forget": [Empty, Empty];
   "usage.chart": [{ days: number; by: "skill" | "agent" | "project" }, ChartRow[]];
   "insights.duplicates": [Empty, DuplicateGroup[]];
   "insights.unused": [{ days: number }, Unused];

@@ -326,7 +326,7 @@ fn describe(app: &App, id: String, staged: Staged, folder: &Path) -> Result<Prev
     let mut skills = only_wanted(skills, &staged.wanted)?;
     for skill in &mut skills {
         skill.installed = is_installed(app, &skill.slug)?;
-        skill.findings = safety::check(&inside(&files_folder, &skill.subpath));
+        skill.findings = safety::brief(safety::check(&inside(&files_folder, &skill.subpath)));
     }
 
     let stored = Stored { preview: Preview { preview_id: id, source: staged.source, skills }, all };

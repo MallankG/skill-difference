@@ -156,7 +156,7 @@ export async function start() {
   await reload("skills", "agents", "presets", "projects");
   // The list comes first with the counts from last time. New logs can take a
   // while to read.
-  await call("usage.refresh", {}).catch(() => null);
+  if (settings?.read_logs) await call("usage.refresh", {}).catch(() => null);
   await reload("skills", "unused");
 }
 
