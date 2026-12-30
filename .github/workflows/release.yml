@@ -67,7 +67,8 @@ jobs:
 
   build:
     name: Build (${{ matrix.target }})
-    needs: [check, test]
+    # At the same time as the tests. Nothing is published unless those pass too.
+    needs: check
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
