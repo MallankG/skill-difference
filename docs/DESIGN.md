@@ -33,6 +33,7 @@ The colours are the neutral theme of shadcn/ui: black, white and greys, so that 
 | `--warning` | "This is different": problems and edited files. Ours, not from shadcn |
 | `--destructive` | Risk, errors, removed lines, and actions that take something away |
 | `--chart` | Bars |
+| `--logo`, `--logo-top`, `--logo-bottom` | The logo only. The same in light and dark |
 
 Orange does not mean danger. It means "look here, this is not the same".
 

@@ -1,3 +1,5 @@
+<img src="docs/logo.svg" alt="" width="72" height="72">
+
 # Skill Difference
 
 See, clean up and share the skills of all your AI coding tools on one page. It runs on your own computer, supports 59 tools, and everything you delete can be undone.
