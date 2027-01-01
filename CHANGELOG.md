@@ -6,6 +6,10 @@ A version counts as released when it is on the [releases page](https://github.co
 
 ## [Unreleased]
 
+### Changed
+
+- A new logo: one S, cut in half, with halves that no longer line up.
+
 ## [0.3.0] - 2026-12-30
 
 ### Added
